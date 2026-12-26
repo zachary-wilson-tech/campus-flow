@@ -101,13 +101,16 @@ function readStart(options, value) {
   const match = value.match(DATE_TIME);
   if (!match) return {};
   const [, year, month, day, hour, minute, isUTC] = match;
+  // A damaged file can hold a day like month 13. Leave that event out instead of saving it.
+  const written = `${year}-${month}-${day}`;
+  if (toISODate(parseDate(written)) !== written || hour > 23 || minute > 59) return {};
   // Some feeds add a time to all-day events, so go by what the line says it is.
   const isAllDay = !hour || /;VALUE=DATE(;|$)/.test(options);
-  if (isAllDay) return { date: `${year}-${month}-${day}`, time: '' };
+  if (isAllDay) return { date: written, time: '' };
 
   const zone = isUTC ? 'UTC' : options.match(/;TZID="?([^";]+)/)?.[1];
   const instant = zone && inZone([year, month, day, hour, minute], zone);
-  if (!instant) return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}` };
+  if (!instant) return { date: written, time: `${hour}:${minute}` };
   const pad = (n) => String(n).padStart(2, '0');
   return {
     date: toISODate(instant),
