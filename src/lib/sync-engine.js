@@ -39,6 +39,9 @@ export function mergeChanges(local, shadow, remote) {
 /** Thrown by `writeRecord` when the server will never accept the write, so don't retry. */
 export class RefusedError extends Error {}
 
+/** Thrown by `writeRecord` when the server won't take this one record, but others are fine. */
+export class RecordRejectedError extends Error {}
+
 /**
  * Keeps one signed-in user's planner in step with the server. It knows nothing about the page
  * or the database: everything comes in as functions, which is what makes it testable.
@@ -50,7 +53,7 @@ export class RefusedError extends Error {}
  * @param {Function} o.setShadow     (records) => remember them
  * @param {Function} o.fetchRemote   async () => every record on the server
  * @param {Function} o.writeRecord   async (id, value) => save one record
- * @param {Function} o.onStatus      ('synced' | 'saving' | 'offline' | 'refused') => void
+ * @param {Function} o.onStatus      ('synced' | 'partial' | 'saving' | 'offline' | 'refused') => void
  * @param {Function} [o.beforeMerge] (remote) => false to skip this round
  * @param {number}   [o.delay]       ms to wait after a change, so typing isn't sent letter by letter
  */
@@ -62,6 +65,8 @@ export function createSyncEngine(o) {
   let writeCount = 0;
   let failures = 0;
   let timer;
+  // Records the server won't take, by id. Each is left alone until the person changes it.
+  const rejected = new Map();
 
   function queue(ms = delay) {
     if (stopped) return;
@@ -96,8 +101,9 @@ export function createSyncEngine(o) {
     if (JSON.stringify(merged.items) !== JSON.stringify(local)) o.applyLocal(merged.items);
     o.setShadow(merged.shadow);
 
-    const changes = Object.entries(merged.writes);
-    if (!changes.length) return o.onStatus('synced');
+    const unsent = Object.entries(merged.writes);
+    const changes = unsent.filter(([id, value]) => rejected.get(id) !== value);
+    if (!changes.length) return o.onStatus(unsent.length ? 'partial' : 'synced');
 
     busy = true;
     o.onStatus('saving');
@@ -108,6 +114,11 @@ export function createSyncEngine(o) {
         await o.writeRecord(id, value);
         writeCount++;
       } catch (error) {
+        if (stopped) return;
+        if (error instanceof RecordRejectedError) {
+          rejected.set(id, value);
+          continue;
+        }
         problem = error;
         break;
       }

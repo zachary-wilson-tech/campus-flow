@@ -4,6 +4,10 @@ export const $ = (id) => document.getElementById(id);
 export const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Only plain #rrggbb colors may go into a style attribute, so nothing else can ride along. */
+export const isColor = (value) => /^#[0-9a-f]{6}$/i.test(value);
+export const safeColor = (value) => (isColor(value) ? value : '#cfd3c9');
+
 export const formatMoney = (n) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
 
 let sequence = 0;

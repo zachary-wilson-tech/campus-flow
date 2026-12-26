@@ -14,6 +14,7 @@ const FILES = [
   'src/cloud.js',
   'src/config.js',
   'src/import-export.js',
+  'src/lib/backup.js',
   'src/lib/calendar.js',
   'src/lib/dates.js',
   'src/lib/documents.js',

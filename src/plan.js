@@ -15,7 +15,7 @@ function drawSuggestions() {
   const rows = suggestions.map((s, i) => {
     const day = formatDate(s.date, { weekday: 'short', month: 'short', day: 'numeric' });
     const details = [day, findClass(s.cid)?.name].filter(Boolean).join(' · ');
-    return `<label class="pick"><input type="checkbox" data-pick="${i}" ${s.on ? 'checked' : ''}><span class="dot" style="--c:${escapeHtml(classColor(s))}"></span><span>${escapeHtml(s.title)}<small>${escapeHtml(details)}</small></span></label>`;
+    return `<label class="pick"><input type="checkbox" data-pick="${i}" ${s.on ? 'checked' : ''}><span class="dot" style="--c:${classColor(s)}"></span><span>${escapeHtml(s.title)}<small>${escapeHtml(details)}</small></span></label>`;
   });
   const count = suggestions.filter((s) => s.on).length;
   $('suggest').innerHTML =

@@ -1,8 +1,9 @@
 // The Import tab: syllabus review, calendar files, reminders export and backups.
 import { $, escapeHtml, newId } from './lib/text.js';
 import { daysFromToday } from './lib/dates.js';
-import { setGradingMode } from './lib/grades.js';
+import { addsUpTo100, setGradingMode } from './lib/grades.js';
 import { firstWeekday, repeatDates } from './lib/repeat.js';
+import { readBackup } from './lib/backup.js';
 import { parseICS, toICS } from './lib/calendar.js';
 import { parseSyllabus } from './lib/syllabus.js';
 import { readDocument } from './lib/documents.js';
@@ -47,10 +48,10 @@ function updateReviewTotals() {
   if (s) {
     s.textContent =
       `Adds up to ${+t.toFixed(2)}${pt ? ' points' : '%'}.` +
-      (!pt && Math.abs(t - 100) > 0.01
+      (!pt && !addsUpTo100(t)
         ? ' It should be 100%, so check these against your syllabus.'
         : '');
-    s.classList.toggle('late', !pt && Math.abs(t - 100) > 0.01);
+    s.classList.toggle('late', !pt && !addsUpTo100(t));
   }
 }
 
@@ -132,6 +133,10 @@ export function drawReview() {
 }
 
 $('review').addEventListener('input', (e) => {
+  if (e.target.id === 'rvfrom' || e.target.id === 'rvuntil') {
+    updateReviewTotals(); // A longer or shorter semester changes how many weekly items there are.
+    return;
+  }
   const b = e.target.closest('[data-k]');
   if (!b) return;
   const f = e.target.dataset.r;
@@ -312,25 +317,14 @@ $('copy').onclick = async () => {
   }
 };
 $('restore').onclick = () => {
-  try {
-    const d = JSON.parse($('backup').value);
-    if (
-      d.v !== 1 ||
-      ![d.classes, d.tasks, d.spend].every(Array.isArray) ||
-      !d.classes.every((c) => Array.isArray(c.parts)) ||
-      !d.tasks.every((t) => /^\d{4}-\d\d-\d\d$/.test(t.date) && typeof t.title === 'string') ||
-      !d.spend.every((s) => typeof s.amt === 'number' && typeof s.date === 'string') ||
-      ![...d.classes, ...d.tasks, ...d.spend].every((x) => /^\w+$/.test(x.id))
-    )
-      throw 0;
-    d.limits = Object.fromEntries(
-      CATEGORIES.filter((c) => +d.limits?.[c] > 0).map((c) => [c, +d.limits[c]]),
-    );
-    undoable('Backup restored.', () => (state.planner = d));
-    $('bmsg').textContent = 'Restored.';
-  } catch {
-    $('bmsg').textContent = "That isn't a Campus Flow backup. Paste the whole text.";
+  const planner = readBackup($('backup').value, CATEGORIES);
+  if (!planner) {
+    $('bmsg').textContent =
+      "That isn't a complete Campus Flow backup. Copy the whole text and try again.";
+    return;
   }
+  undoable('Backup restored.', () => (state.planner = planner));
+  $('bmsg').textContent = 'Restored.';
 };
 
 $('export').onclick = async () => {

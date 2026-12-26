@@ -1,6 +1,6 @@
 // The planner's data, and saving it in this browser.
 import { daysFromToday } from './lib/dates.js';
-import { newId } from './lib/text.js';
+import { newId, safeColor } from './lib/text.js';
 
 export const STORAGE_KEY = 'campus-flow-v1';
 const CLASS_COLORS = ['#A8B8A2', '#E8B96A', '#8FB9C9', '#D99A86', '#B9A6CC', '#C9C46F'];
@@ -63,7 +63,7 @@ export function clearLocal() {
 }
 
 export const findClass = (id) => state.planner.classes.find((c) => c.id === id);
-export const classColor = (task) => findClass(task.cid)?.color || '#cfd3c9';
+export const classColor = (task) => safeColor(findClass(task.cid)?.color);
 /** Sorts by date, then time, with untimed items last in their day. */
 export const byDueDate = (a, b) =>
   (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));

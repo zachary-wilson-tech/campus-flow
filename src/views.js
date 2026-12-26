@@ -1,6 +1,6 @@
 // Everything that draws the page from the planner data. Nothing here changes the data.
 // Anything a user typed goes through escapeHtml before it reaches innerHTML.
-import { $, escapeHtml, formatMoney } from './lib/text.js';
+import { $, escapeHtml, formatMoney, safeColor } from './lib/text.js';
 import {
   daysFromToday,
   formatDate,
@@ -9,14 +9,14 @@ import {
   relativeDay,
   toISODate,
 } from './lib/dates.js';
-import { computeGrade, isScored, round2, toPercentParts } from './lib/grades.js';
+import { addsUpTo100, computeGrade, isScored, round2, toPercentParts } from './lib/grades.js';
 import { byDueDate, CATEGORIES, classColor, findClass, state } from './state.js';
 
 /** What the person is looking at. Not saved. */
 export const view = { month: new Date(), pickedDay: null, editingTask: null };
 
 const renderTask = (t) =>
-  `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" data-done="${escapeHtml(t.id)}" ${t.done ? 'checked' : ''} aria-label="Done: ${escapeHtml(t.title)}"><span class="dot" style="--c:${escapeHtml(classColor(t))}"></span><span class="t">${escapeHtml(t.title)}<small>${escapeHtml([findClass(t.cid)?.name, formatTime(t.time)].filter(Boolean).join(', '))}</small></span><span class="when ${!t.done && t.date < daysFromToday(0) ? 'late' : ''}">${t.done ? 'Done' : relativeDay(t.date)}</span><button class="plain" data-edit="${escapeHtml(t.id)}" aria-label="Edit ${escapeHtml(t.title)}">Edit</button></div>`;
+  `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" data-done="${escapeHtml(t.id)}" ${t.done ? 'checked' : ''} aria-label="Done: ${escapeHtml(t.title)}"><span class="dot" style="--c:${classColor(t)}"></span><span class="t">${escapeHtml(t.title)}<small>${escapeHtml([findClass(t.cid)?.name, formatTime(t.time)].filter(Boolean).join(', '))}</small></span><span class="when ${!t.done && t.date < daysFromToday(0) ? 'late' : ''}">${t.done ? 'Done' : relativeDay(t.date)}</span><button class="plain" data-edit="${escapeHtml(t.id)}" aria-label="Edit ${escapeHtml(t.title)}">Edit</button></div>`;
 
 export function describeNeed(c) {
   const pts = c.mode === 'points',
@@ -46,7 +46,7 @@ export function describeNeed(c) {
 export function renderAnswer(c) {
   const g = computeGrade(toPercentParts(c), +c.target || 0),
     n = describeNeed(c);
-  return `<strong>${n.big}</strong>${n.pts ? `<p class="pts">${n.pts}</p>` : ''}<p>${escapeHtml(n.msg)}</p><p style="margin-top:12px">${g.now === null ? 'No scores yet.' : 'Grade so far: ' + g.now.toFixed(1) + '%'}</p>${c.mode !== 'points' && g.tot && Math.abs(g.tot - 100) > 0.01 ? `<p style="margin-top:8px;font-weight:600">Weights add up to ${+g.tot.toFixed(2)}%, not 100%. Check your syllabus.</p>` : ''}`;
+  return `<strong>${n.big}</strong>${n.pts ? `<p class="pts">${n.pts}</p>` : ''}<p>${escapeHtml(n.msg)}</p><p style="margin-top:12px">${g.now === null ? 'No scores yet.' : 'Grade so far: ' + g.now.toFixed(1) + '%'}</p>${c.mode !== 'points' && g.tot && !addsUpTo100(g.tot) ? `<p style="margin-top:8px;font-weight:600">Weights add up to ${+g.tot.toFixed(2)}%, not 100%. Check your syllabus.</p>` : ''}`;
 }
 
 export function drawNeeds() {
@@ -54,7 +54,7 @@ export function drawNeeds() {
     state.planner.classes
       .map((c) => {
         const n = describeNeed(c);
-        return `<div class="need"><div class="row" style="align-items:center"><span class="dot" style="--c:${escapeHtml(c.color)}"></span><b>${escapeHtml(c.name)}</b></div><strong>${n.big}</strong><p class="soft">${escapeHtml(n.msg)}</p></div>`;
+        return `<div class="need"><div class="row" style="align-items:center"><span class="dot" style="--c:${safeColor(c.color)}"></span><b>${escapeHtml(c.name)}</b></div><strong>${n.big}</strong><p class="soft">${escapeHtml(n.msg)}</p></div>`;
       })
       .join('') || '<p class="empty">Add a class under Grades to see this.</p>';
 }
@@ -75,7 +75,7 @@ export function drawClasses() {
     state.planner.classes
       .map(
         (c) =>
-          `<div class="cls" data-c="${escapeHtml(c.id)}"><div class="work"><div class="row between top"><h3 class="name"><span class="dot" style="--c:${escapeHtml(c.color)}"></span><input data-rename maxlength="100" value="${escapeHtml(c.name)}" aria-label="Class name"></h3><button class="plain" data-delc>Remove class</button></div><div class="parts"><label style="max-width:260px;margin:0 0 10px">Graded by<select data-mode><option value="percent">Percent weights</option><option value="points" ${c.mode === 'points' ? 'selected' : ''}>Points</option></select></label><div class="part soft"><span>Graded work</span><span>${c.mode === 'points' ? 'Out of' : 'Weight %'}</span><span>${c.mode === 'points' ? 'You got' : 'Score %'}</span><span></span></div>${c.parts.map((p) => `<div class="part" data-p="${escapeHtml(p.id)}"><input data-f="n" maxlength="100" value="${escapeHtml(p.n)}" aria-label="Name"><input data-f="w" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.w)}" aria-label="${c.mode === 'points' ? 'Points possible' : 'Weight percent'}"><input data-f="s" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.s)}" aria-label="${c.mode === 'points' ? 'Points earned' : 'Score percent'}"><button class="plain" data-delp aria-label="Remove ${escapeHtml(p.n)}">✕</button></div>`).join('')}<button data-addp style="margin-top:12px">Add graded work</button></div></div><div class="ans"><p>You need</p><div class="out">${renderAnswer(c)}</div><label style="margin-top:16px">Target grade %<input data-target type="number" min="0" inputmode="decimal" value="${escapeHtml(c.target)}"></label><div class="row" style="margin-top:10px"><button data-t="90">A 90</button><button data-t="80">B 80</button><button data-t="70">C 70</button></div></div></div>`,
+          `<div class="cls" data-c="${escapeHtml(c.id)}"><div class="work"><div class="row between top"><h3 class="name"><span class="dot" style="--c:${safeColor(c.color)}"></span><input data-rename maxlength="100" value="${escapeHtml(c.name)}" aria-label="Class name"></h3><button class="plain" data-delc>Remove class</button></div><div class="parts"><label style="max-width:260px;margin:0 0 10px">Graded by<select data-mode><option value="percent">Percent weights</option><option value="points" ${c.mode === 'points' ? 'selected' : ''}>Points</option></select></label><div class="part soft"><span>Graded work</span><span>${c.mode === 'points' ? 'Out of' : 'Weight %'}</span><span>${c.mode === 'points' ? 'You got' : 'Score %'}</span><span></span></div>${c.parts.map((p) => `<div class="part" data-p="${escapeHtml(p.id)}"><input data-f="n" maxlength="100" value="${escapeHtml(p.n)}" aria-label="Name"><input data-f="w" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.w)}" aria-label="${c.mode === 'points' ? 'Points possible' : 'Weight percent'}"><input data-f="s" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.s)}" aria-label="${c.mode === 'points' ? 'Points earned' : 'Score percent'}"><button class="plain" data-delp aria-label="Remove ${escapeHtml(p.n)}">✕</button></div>`).join('')}<button data-addp style="margin-top:12px">Add graded work</button></div></div><div class="ans"><p>You need</p><div class="out">${renderAnswer(c)}</div><label style="margin-top:16px">Target grade %<input data-target type="number" min="0" inputmode="decimal" value="${escapeHtml(c.target)}"></label><div class="row" style="margin-top:10px"><button data-t="90">A 90</button><button data-t="80">B 80</button><button data-t="70">C 70</button></div></div></div>`,
       )
       .join('') || '<p class="empty">Add your first class below.</p>';
 }
@@ -95,7 +95,7 @@ export function drawMonth() {
       l = state.planner.tasks.filter((t) => t.date === k).sort(byDueDate);
     h += `<button class="cell ${d.getMonth() !== m ? 'off' : ''} ${k === daysFromToday(0) ? 'now' : ''}" data-day="${k}"><b>${d.getDate()}</b>${l
       .slice(0, 3)
-      .map((t) => `<i style="--c:${escapeHtml(classColor(t))}">${escapeHtml(t.title)}</i>`)
+      .map((t) => `<i style="--c:${classColor(t)}">${escapeHtml(t.title)}</i>`)
       .join('')}${l.length > 3 ? `<small>+${l.length - 3}</small>` : ''}</button>`;
   }
   $('cal').innerHTML = h;
@@ -193,7 +193,7 @@ export function draw({ keepGrades = false } = {}) {
         .sort(byDueDate)
         .map(
           (t) =>
-            `<button class="chip ${t.done ? 'done' : ''}" style="--c:${escapeHtml(classColor(t))}" data-edit="${escapeHtml(t.id)}">${escapeHtml(t.title)}</button>`,
+            `<button class="chip ${t.done ? 'done' : ''}" style="--c:${classColor(t)}" data-edit="${escapeHtml(t.id)}">${escapeHtml(t.title)}</button>`,
         )
         .join('')}</div></div>`;
     })

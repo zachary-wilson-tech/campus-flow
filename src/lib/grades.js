@@ -6,6 +6,9 @@
 export const round2 = (n) => Math.round(n * 100) / 100;
 export const isScored = (score) => score !== '' && score != null;
 
+/** Allows for rounding: three equal parts are 33.33% each, which adds up to 99.99%. */
+export const addsUpTo100 = (total) => Math.abs(total - 100) <= 0.05;
+
 /** Points classes as weights and percent scores, so one formula handles both kinds. */
 export function toPercentParts(course) {
   if (course.mode !== 'points') return course.parts;

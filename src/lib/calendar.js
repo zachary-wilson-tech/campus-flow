@@ -1,7 +1,8 @@
 // Reading and writing .ics calendar files (the format is RFC 5545).
 import { parseDate, toISODate } from './dates.js';
 
-/** Due dates as a calendar file, each asking for a reminder the day before. */
+/** Due dates as a calendar file, each asking for a reminder: 24 hours before for timed
+ *  items, and 6 PM the evening before for all-day ones. */
 export function toICS(tasks, name, now) {
   const e = (s) =>
       s
@@ -56,6 +57,18 @@ export function toICS(tasks, name, now) {
   );
 }
 
+const MAX_UID = 200;
+/**
+ * Some calendars use very long event ids, which the database would refuse. Long ones are cut, with
+ * a short hash of the whole id on the end so two that start the same don't get mixed up.
+ */
+export function shortUid(uid) {
+  if (uid.length <= MAX_UID) return uid;
+  let hash = 5381;
+  for (let i = 0; i < uid.length; i++) hash = ((hash * 33) ^ uid.charCodeAt(i)) >>> 0;
+  return `${uid.slice(0, MAX_UID - 9)}~${hash.toString(16).padStart(8, '0')}`;
+}
+
 /** Events from a calendar file. Repeating events are counted, not expanded. */
 export function parseICS(text) {
   const L = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/),
@@ -93,7 +106,7 @@ export function parseICS(text) {
         .replace(/\\n/gi, ' ')
         .replace(/\\([,;\\])/g, '$1')
         .trim();
-    else if (k[1] === 'UID') e.uid = v;
+    else if (k[1] === 'UID') e.uid = shortUid(v);
     else if (k[1] === 'RRULE') e.rr = 1;
     else if (k[1] === 'DTSTART') {
       const m = v.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z)?)?/);

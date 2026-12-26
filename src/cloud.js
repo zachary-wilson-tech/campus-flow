@@ -2,7 +2,7 @@
 import { SUPABASE_KEY, SUPABASE_URL } from './config.js';
 import { $ } from './lib/text.js';
 import { applyRecords, toRecords } from './lib/records.js';
-import { createSyncEngine, RefusedError } from './lib/sync-engine.js';
+import { createSyncEngine, RecordRejectedError, RefusedError } from './lib/sync-engine.js';
 import { blankPlanner, saveLocal, state } from './state.js';
 import { draw } from './views.js';
 
@@ -11,6 +11,8 @@ export const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
 const PAGE = 1000; // The most rows Supabase returns at once.
 const STATUS = {
   synced: 'Synced. Your planner is the same on every device where you sign in.',
+  partial:
+    "Synced, except for something that's too long. It's saved only on this device until you shorten it.",
   saving: 'Saving.',
   offline: "Can't reach sync right now. Your changes are safe on this device and will sync later.",
   refused: "Sync isn't available here. Your planner is saved only in this browser.",
@@ -83,9 +85,10 @@ export function connect(user) {
         .from('planner_items')
         .upsert({ user_id: user.id, id, j: value, updated_at: new Date().toISOString() });
       if (!error) return;
-      // 42501: a security rule said no. 23514: the record is too long.
-      // 23503: the account was deleted on another device.
-      if (['42501', '23514', '23503'].includes(error.code)) throw new RefusedError(error.message);
+      // 23514: this one record is too long. The rest can still sync.
+      if (error.code === '23514') throw new RecordRejectedError(error.message);
+      // 42501: a security rule said no. 23503: the account was deleted on another device.
+      if (['42501', '23503'].includes(error.code)) throw new RefusedError(error.message);
       throw error;
     },
     onStatus: showStatus,
