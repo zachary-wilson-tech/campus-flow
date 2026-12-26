@@ -67,7 +67,7 @@ npm test
 
 They cover the syllabus reader, calendar import, grade math, study plans, undo, backups and sync, including three simulated devices sharing a connection that keeps dropping.
 
-To use your own Supabase project, run `db/setup.sql` in its SQL editor, put your project's address and publishable key in `src/config.js`, and change the Supabase address in `_headers`.
+To use your own Supabase project, run `db/setup.sql` in its SQL editor, put your project's address and publishable key in `src/config.js`, and change the Supabase address in `_headers`. For password reset, connect an email sender in Supabase, set the Site URL to your site's address, and use `db/reset-email.html` as the reset email.
 
 ## Known limits
 
@@ -78,7 +78,6 @@ To use your own Supabase project, run `db/setup.sql` in its SQL editor, put your
 - If work is deleted in Canvas, it stays in the planner until you delete it.
 - Very long PDFs can freeze the page for a while.
 - Needs a recent browser (Safari 17.5 or later, or a 2024 or newer Chrome, Edge or Firefox).
-- There is no password reset yet.
 
 ## How it was built
 

@@ -1,5 +1,4 @@
 // Signing up, signing in, signing out and deleting an account.
-import { EMAIL_READY } from './config.js';
 import { $ } from './lib/text.js';
 import { clearLocal, state } from './state.js';
 import { connect, disconnect, flush, pullNow, supabase } from './cloud.js';
@@ -22,6 +21,7 @@ const ERRORS = {
   weak_password: 'Pick a stronger password, at least 8 characters.',
   email_not_confirmed: 'Open the link in your confirmation email first.',
   email_address_invalid: 'Check that email address.',
+  otp_expired: 'That link has expired or was already used. Get a new one below.',
   same_password: "That's already your password. Pick a new one.",
 };
 function describeError(error) {
@@ -33,6 +33,7 @@ function describeError(error) {
 
 let user = null;
 let form = 'signIn';
+let resetToken = ''; // From the link in a reset email, until it's used.
 
 function showForm(name) {
   form = name;
@@ -46,7 +47,7 @@ function showForm(name) {
   $('apass').autocomplete = name === 'signIn' ? 'current-password' : 'new-password';
   $('aswap').hidden = !hasEmail;
   $('aswap').textContent = name === 'signIn' ? 'Create an account' : 'I have an account';
-  $('aforgot').hidden = !EMAIL_READY || name !== 'signIn';
+  $('aforgot').hidden = name !== 'signIn';
   $('amsg').textContent = '';
 }
 
@@ -93,22 +94,39 @@ async function finishSignOut() {
   $('adlg').close();
 }
 
+/** The link in a reset email ends in #reset= and a one-time token. */
+function openResetLink() {
+  const token = location.hash.match(/^#reset=([\w-]+)$/)?.[1];
+  if (!token) return;
+  resetToken = token;
+  history.replaceState(null, '', location.pathname); // Keep it out of the browser's history.
+  showForm('newPassword');
+  openDialog();
+}
+
+/**
+ * The token works once, so it's only used when someone saves a new password. Some school email
+ * systems open every link to check it, which would use it up if opening the page were enough.
+ */
+async function saveNewPassword(password) {
+  if (resetToken) {
+    const result = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: resetToken });
+    if (result.error) return result;
+    resetToken = '';
+  }
+  return supabase.auth.updateUser({ password });
+}
+
 function submit() {
   const email = $('aemail').value.trim();
   const password = $('apass').value;
   if (form === 'signIn') return supabase.auth.signInWithPassword({ email, password });
   if (form === 'signUp') return supabase.auth.signUp({ email, password });
-  if (form === 'newPassword') return supabase.auth.updateUser({ password });
-  return supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: location.origin + location.pathname,
-  });
+  if (form === 'newPassword') return saveNewPassword(password);
+  return supabase.auth.resetPasswordForEmail(email);
 }
 
-function onAuthChange(event, session) {
-  if (event === 'PASSWORD_RECOVERY') {
-    showForm('newPassword');
-    openDialog();
-  }
+function onAuthChange(session) {
   if (!session) {
     if (user) forgetUser();
     return;
@@ -134,6 +152,9 @@ export function startAccounts() {
   $('aswap').onclick = () => showForm(form === 'signIn' ? 'signUp' : 'signIn');
   $('aforgot').onclick = () => showForm('reset');
 
+  openResetLink();
+  addEventListener('hashchange', openResetLink);
+
   $('aform').onsubmit = async (e) => {
     e.preventDefault();
     $('ago').disabled = true;
@@ -141,6 +162,7 @@ export function startAccounts() {
     const { data, error } = await submit().catch((problem) => ({ error: problem }));
     $('ago').disabled = false;
     if (error) {
+      if (error.code === 'otp_expired') showForm('reset');
       $('amsg').textContent = describeError(error);
       return;
     }
@@ -183,9 +205,7 @@ export function startAccounts() {
   // With no connection there's no way to check who's signed in, so don't ask them to sign in again.
   disconnect(!navigator.onLine && state.owner ? 'offline' : 'signedOut');
   // Supabase says not to call it from inside this callback, so let it finish first.
-  supabase.auth.onAuthStateChange((event, session) =>
-    setTimeout(() => onAuthChange(event, session), 0),
-  );
+  supabase.auth.onAuthStateChange((_event, session) => setTimeout(() => onAuthChange(session), 0));
   document.addEventListener('visibilitychange', () => document.hidden || pullNow());
   addEventListener('online', () => {
     if (user) pullNow();
