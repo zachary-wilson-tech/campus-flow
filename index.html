@@ -7,10 +7,22 @@
       name="description"
       content="Drop in your syllabus and get your due dates, grades and budget in one place."
     />
+    <meta property="og:title" content="Campus Flow" />
+    <meta
+      property="og:description"
+      content="Drop in your syllabus and get your due dates, grades and budget in one place."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://campus-flow-planner.netlify.app/" />
+    <meta property="og:image" content="https://campus-flow-planner.netlify.app/docs/week.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="fonts/albert-sans-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon-192.png" />
@@ -49,10 +61,10 @@
               is set up.
             </p>
             <label class="pickfile"
-              >Choose a syllabus<input id="startfile" type="file" accept=".pdf,.docx,.txt,.md"
+              >Choose a syllabus<input id="startfile" type="file" accept=".pdf,.docx,.txt,.md,.ics"
             /></label>
             <p style="font-size: 15px">
-              PDF, Word or text. It's read in your browser and isn't uploaded.
+              PDF, Word, text or a calendar file. It's read in your browser and isn't uploaded.
             </p>
             <div class="row" style="gap: 4px 14px">
               <a href="#data">Paste text or import a calendar</a
@@ -235,17 +247,19 @@
             </ol>
             <label>Calendar file<input id="ics" type="file" accept=".ics,text/calendar" /></label>
             <p id="icsmsg" role="status" style="margin-top: 12px"></p>
+            <div id="icsreview" hidden></div>
             <p class="soft">
-              Importing again updates dates that moved and won't create copies. Past and repeating
-              events are skipped.
+              Importing again updates dates that moved and won't create copies. Class meetings, past
+              dates and repeating events are left out.
             </p>
           </div>
           <div>
             <h2>Get reminders</h2>
             <p style="margin: 8px 0 12px">
               Save your due dates as a calendar file, then open it on your phone to add them to its
-              calendar. Anything with a time reminds you 24 hours before. All-day items remind you at 6 PM the
-              evening before. Google Calendar ignores that and uses your own notification settings.
+              calendar. Anything with a time reminds you 24 hours before. All-day items remind you
+              at 6 PM the evening before. Google Calendar ignores that and uses your own
+              notification settings.
             </p>
             <button id="export" class="go">Save calendar file</button>
             <p id="exmsg" role="status" style="margin-top: 10px"></p>

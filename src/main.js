@@ -16,14 +16,16 @@ import {
 import { commit, save, undoable, undoLast } from './actions.js';
 import { plannerChangedElsewhere } from './cloud.js';
 import { startAccounts } from './account.js';
+import './backup.js';
+import './import.js';
 import { drawPlan, startPlan } from './plan.js';
 import {
   draw,
   drawBudget,
-  drawClasses,
   drawMonth,
   drawNeeds,
   drawTasks,
+  isTypingGrades,
   onDraw,
   openTaskDialog,
   renderAnswer,
@@ -87,6 +89,7 @@ $('tdel').onclick = () => {
 $('tdellater').onclick = () => {
   $('dlg').close();
   const task = state.planner.tasks.find((t) => t.id === view.editingTask);
+  if (!task) return; // Another device deleted it while this was open.
   const gone = new Set(laterInSeries(task));
   undoable(`Deleted ${gone.size}.`, () => {
     state.planner.tasks = state.planner.tasks.filter((t) => !gone.has(t));
@@ -97,85 +100,96 @@ $('fresh').onclick = () => undoable('Sample cleared.', () => (state.planner = bl
 $('wipe').onclick = () => undoable('Everything erased.', () => (state.planner = blankPlanner()));
 $('filter').onchange = drawTasks;
 $('q').oninput = drawTasks;
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  const d = b.dataset,
-    c = findClass(b.closest('[data-c]')?.dataset.c);
-  if (d.edit) openTaskDialog(state.planner.tasks.find((t) => t.id === d.edit));
-  else if (d.addon) openTaskDialog(null, d.addon);
-  else if (d.day) {
-    view.pickedDay = d.day;
+
+// Buttons drawn from the planner's data say what they do in a data attribute, such as data-edit.
+// `course` is the class a button is in, if any.
+const BUTTONS = {
+  edit: (id) => openTaskDialog(state.planner.tasks.find((t) => t.id === id)),
+  addon: (day) => openTaskDialog(null, day),
+  day(day) {
+    view.pickedDay = day;
     drawMonth();
-  } else if (d.m) {
+    $('cal').querySelector(`[data-day="${day}"]`).focus(); // The one that was pressed was redrawn.
+  },
+  m(months) {
+    const { month } = view;
     view.month =
-      d.m === '0'
+      months === '0'
         ? new Date()
-        : new Date(view.month.getFullYear(), view.month.getMonth() + +d.m, 1);
+        : new Date(month.getFullYear(), month.getMonth() + Number(months), 1);
     drawMonth();
-  } else if (d.dels)
-    undoable(
-      'Removed.',
-      () => (state.planner.spend = state.planner.spend.filter((s) => s.id !== d.dels)),
-    );
-  else if (c && 'delc' in d)
-    undoable('Class removed. Its due dates are kept.', () => {
-      state.planner.classes = state.planner.classes.filter((x) => x !== c);
-      state.planner.tasks.forEach((t) => {
-        if (t.cid === c.id) t.cid = '';
-      });
+  },
+  dels(id) {
+    undoable('Removed.', () => {
+      state.planner.spend = state.planner.spend.filter((s) => s.id !== id);
     });
-  else if (c && 'delp' in d)
-    undoable(
-      'Removed.',
-      () => (c.parts = c.parts.filter((p) => p.id !== b.closest('[data-p]').dataset.p)),
-    );
-  else if (c && 'addp' in d) {
-    c.parts.push({ id: newId(), n: '', w: '', s: '' });
+  },
+  delc(_, course) {
+    undoable('Class removed. Its due dates are kept.', () => {
+      state.planner.classes = state.planner.classes.filter((c) => c !== course);
+      for (const task of state.planner.tasks) if (task.cid === course.id) task.cid = '';
+    });
+  },
+  delp(_, course, button) {
+    const { p: id } = button.closest('[data-p]').dataset;
+    undoable('Removed.', () => {
+      course.parts = course.parts.filter((p) => p.id !== id);
+    });
+  },
+  addp(_, course) {
+    course.parts.push({ id: newId(), n: '', w: '', s: '' });
     commit();
-  } else if (c && d.t) {
-    c.target = +d.t;
+    $('classes').querySelector(`[data-c="${course.id}"] .part:last-of-type input`)?.focus();
+  },
+  t(target, course) {
+    course.target = Number(target);
+    commit();
+  },
+};
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  const action = Object.keys(button.dataset).find((name) => Object.hasOwn(BUTTONS, name));
+  const course = findClass(button.closest('[data-c]')?.dataset.c);
+  if (action) BUTTONS[action](button.dataset[action], course, button);
+});
+
+document.addEventListener('change', ({ target }) => {
+  if ('mode' in target.dataset) {
+    setGradingMode(findClass(target.closest('[data-c]').dataset.c), target.value);
+    commit();
+  } else if (target.dataset.done) {
+    const task = state.planner.tasks.find((t) => t.id === target.dataset.done);
+    if (task) task.done = target.checked;
     commit();
   }
 });
-document.addEventListener('change', (e) => {
-  if ('mode' in e.target.dataset) {
-    setGradingMode(findClass(e.target.closest('[data-c]').dataset.c), e.target.value);
-    commit();
-    return;
-  }
-  const i = e.target.dataset.done;
-  if (i) {
-    state.planner.tasks.find((t) => t.id === i).done = e.target.checked;
-    commit();
-  }
-});
-$('classes').addEventListener('input', (e) => {
-  const box = e.target.closest('[data-c]'),
-    c = findClass(box.dataset.c),
-    v = e.target.value,
-    f = e.target.dataset.f;
-  if (c && 'rename' in e.target.dataset) {
-    if (v.trim()) c.name = v.trim(); // Never leave a class without a name.
-    save();
-    drawNeeds();
-    return;
-  }
-  if (!c || (!f && !('target' in e.target.dataset))) return;
-  if (f) {
-    const p = c.parts.find((p) => p.id === e.target.closest('[data-p]').dataset.p);
-    if (!p) return;
-    p[f] = f === 'n' || v === '' ? v : +v;
-  } else c.target = +v;
+
+// Typing in Grades saves as it goes, and redraws only the answer beside it.
+$('classes').addEventListener('input', ({ target }) => {
+  const card = target.closest('[data-c]');
+  const course = findClass(card.dataset.c);
+  if (!course) return;
+  const { value } = target;
+  const field = target.dataset.f;
+  if ('rename' in target.dataset) {
+    if (value.trim()) course.name = value.trim(); // Never leave a class without a name.
+  } else if ('target' in target.dataset) {
+    course.target = Number(value);
+  } else if (field) {
+    const part = course.parts.find((p) => p.id === target.closest('[data-p]').dataset.p);
+    if (!part) return;
+    part[field] = field === 'n' || value === '' ? value : Number(value);
+  } else return;
   save();
-  box.querySelector('.out').innerHTML = renderAnswer(c);
+  card.querySelector('.out').innerHTML = renderAnswer(course);
   drawNeeds();
 });
 $('newclass').onsubmit = (e) => {
   e.preventDefault();
-  const n = $('cname').value.trim();
-  if (!n) return;
-  state.planner.classes.push(newClass(n));
+  const name = $('cname').value.trim();
+  if (!name) return;
+  state.planner.classes.push(newClass(name));
   $('cname').value = '';
   commit();
 };
@@ -184,25 +198,26 @@ $('income').oninput = (e) => {
   save();
   drawBudget();
 };
-$('cats').addEventListener('input', (e) => {
-  const c = e.target.closest('[data-cat]')?.dataset.cat;
-  if (!c) return;
-  const v = +e.target.value,
-    o = { ...(state.planner.limits || {}) };
-  if (v > 0) o[c] = v;
-  else delete o[c];
-  state.planner.limits = Object.fromEntries(CATEGORIES.filter((k) => o[k]).map((k) => [k, o[k]]));
+$('cats').addEventListener('input', ({ target }) => {
+  const limits = {
+    ...state.planner.limits,
+    [target.closest('[data-cat]').dataset.cat]: +target.value,
+  };
+  // Always in the same order, so sync doesn't see a change where there isn't one.
+  state.planner.limits = Object.fromEntries(
+    CATEGORIES.filter((c) => limits[c] > 0).map((c) => [c, limits[c]]),
+  );
   save();
   drawBudget();
 });
 $('spend').onsubmit = (e) => {
   e.preventDefault();
-  const a = +$('samt').value;
-  if (!(a > 0)) return;
+  const amount = Number($('samt').value);
+  if (!(amount > 0)) return;
   state.planner.spend.push({
     id: newId(),
     what: $('swhat').value.trim() || 'Spending',
-    amt: a,
+    amt: amount,
     cat: $('scat').value,
     date: daysFromToday(0),
   });
@@ -212,7 +227,7 @@ $('spend').onsubmit = (e) => {
 // Redraws were held back while someone typed in Grades, so catch up when they leave.
 $('classes').addEventListener('focusout', () =>
   setTimeout(() => {
-    if (!$('classes').contains(document.activeElement)) drawClasses();
+    if (!$('classes').contains(document.activeElement)) draw(); // A new name shows everywhere.
   }, 0),
 );
 
@@ -229,19 +244,20 @@ addEventListener('hashchange', route);
 
 // A tab left open overnight still says "Today" for yesterday until it's redrawn.
 let lastDrawn = daysFromToday(0);
-document.addEventListener('visibilitychange', () => {
+const redrawOnNewDay = () => {
   if (document.hidden || daysFromToday(0) === lastDrawn) return;
   lastDrawn = daysFromToday(0);
-  draw();
-});
+  draw({ keepGrades: isTypingGrades() });
+};
+document.addEventListener('visibilitychange', redrawOnNewDay);
+setInterval(redrawOnNewDay, 60_000);
 
 // Two tabs share one saved planner. Without this, each would save over the other's changes.
 addEventListener('storage', (e) => {
   if (e.key !== STORAGE_KEY || !e.newValue) return;
   loadLocal();
   plannerChangedElsewhere();
-  const typing = document.activeElement;
-  draw({ keepGrades: typing?.tagName === 'INPUT' && $('classes').contains(typing) });
+  draw({ keepGrades: isTypingGrades() });
 });
 
 // Keeps a copy of the app on the device, so it opens without a connection. See sw.js.

@@ -6,9 +6,9 @@ import { test } from 'node:test';
 
 test('the offline list has every file', () => {
   const listed = [...readFileSync('sw.js', 'utf8').matchAll(/^ {2}'(.+)',$/gm)].map((m) => m[1]);
-  const onDisk = ['css', 'icons', 'src', 'vendor'].flatMap((folder) =>
+  const onDisk = ['css', 'fonts', 'icons', 'src', 'vendor'].flatMap((folder) =>
     readdirSync(folder, { recursive: true, withFileTypes: true })
-      .filter((f) => f.isFile())
+      .filter((f) => f.isFile() && f.name !== 'OFL.txt')
       .map((f) => `${f.parentPath}/${f.name}`.replaceAll('\\', '/')),
   );
   assert.deepEqual(listed.sort(), ['./', 'manifest.webmanifest', ...onDisk].sort());

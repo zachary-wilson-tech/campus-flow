@@ -1,6 +1,6 @@
 // Everything that draws the page from the planner data. Nothing here changes the data.
 // Anything a user typed goes through escapeHtml before it reaches innerHTML.
-import { $, escapeHtml, formatMoney, safeColor } from './lib/text.js';
+import { $, escapeHtml, formatMoney, plural, safeColor } from './lib/text.js';
 import {
   daysFromToday,
   formatDate,
@@ -15,154 +15,329 @@ import { byDueDate, CATEGORIES, classColor, findClass, state } from './state.js'
 /** What the person is looking at. Not saved. */
 export const view = { month: new Date(), pickedDay: null, editingTask: null };
 
-const renderTask = (t) =>
-  `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" data-done="${escapeHtml(t.id)}" ${t.done ? 'checked' : ''} aria-label="Done: ${escapeHtml(t.title)}"><span class="dot" style="--c:${classColor(t)}"></span><span class="t">${escapeHtml(t.title)}<small>${escapeHtml([findClass(t.cid)?.name, formatTime(t.time)].filter(Boolean).join(', '))}</small></span><span class="when ${!t.done && t.date < daysFromToday(0) ? 'late' : ''}">${t.done ? 'Done' : relativeDay(t.date)}</span><button class="plain" data-edit="${escapeHtml(t.id)}" aria-label="Edit ${escapeHtml(t.title)}">Edit</button></div>`;
+function renderTask(task) {
+  const { id, title, done } = task;
+  const details = [findClass(task.cid)?.name, formatTime(task.time)].filter(Boolean).join(', ');
+  const isLate = !done && task.date < daysFromToday(0);
+  return `
+    <div class="task ${done ? 'done' : ''}">
+      <input type="checkbox" data-done="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Done: ${escapeHtml(title)}">
+      <span class="dot" style="--c:${classColor(task)}"></span>
+      <span class="t">${escapeHtml(title)}<small>${escapeHtml(details)}</small></span>
+      <span class="when ${isLate ? 'late' : ''}">${done ? 'Done' : relativeDay(task.date)}</span>
+      <button class="plain" data-edit="${escapeHtml(id)}" aria-label="Edit ${escapeHtml(title)}">Edit</button>
+    </div>`;
+}
 
-export function describeNeed(c) {
-  const pts = c.mode === 'points',
-    g = computeGrade(toPercentParts(c), +c.target || 0);
-  if (!c.parts.length || !g.tot)
+/** What to say about the score someone needs: a big number, and a sentence about it. */
+export function describeNeed(course) {
+  const isPoints = course.mode === 'points';
+  const { total, rest, now, need } = computeGrade(toPercentParts(course), +course.target || 0);
+  if (!total) {
     return {
       big: '?',
-      msg: pts ? 'Add the points each thing is worth.' : 'Add your grading weights.',
+      message: isPoints ? 'Add the points each thing is worth.' : 'Add your grading weights.',
     };
-  if (g.need === null)
-    return { big: g.now.toFixed(1) + '%', msg: 'Final grade. Everything is graded.' };
-  if (g.need <= 0) return { big: '0%', msg: `You already have ${c.target}% locked in.` };
-  const left = c.parts.filter((p) => !isScored(p.s) && +p.w),
-    on = left.length === 1 ? left[0].n || "what's left" : "average on what's left";
+  }
+  if (need === null) {
+    return { big: `${now.toFixed(1)}%`, message: 'Final grade. Everything is graded.' };
+  }
+  if (need <= 0) return { big: '0%', message: `You already have ${course.target}% locked in.` };
+
+  const left = course.parts.filter((p) => !isScored(p.s) && +p.w);
+  const on = left.length === 1 ? left[0].n || "what's left" : "average on what's left";
+  // Rounded up, so doing exactly what it says is always enough.
+  const roundUp = (n) => Math.ceil(n - 1e-9);
   return {
-    pts: pts
-      ? `${Math.ceil((g.need * g.rest) / 100 - 1e-9)} of the ${round2(g.rest)} points left`
-      : '',
-    big: (Math.ceil(g.need * 10 - 1e-9) / 10).toFixed(1) + '%',
-    msg:
-      g.need > 100
-        ? `on ${on}. Out of reach for ${c.target}% without extra credit.`
-        : `on ${on} to finish with ${c.target}%.`,
+    big: `${(roundUp(need * 10) / 10).toFixed(1)}%`,
+    points: isPoints ? `${roundUp((need * rest) / 100)} of the ${round2(rest)} points left` : '',
+    message:
+      need > 100
+        ? `on ${on}. Out of reach for ${course.target}% without extra credit.`
+        : `on ${on} to finish with ${course.target}%.`,
   };
 }
 
-export function renderAnswer(c) {
-  const g = computeGrade(toPercentParts(c), +c.target || 0),
-    n = describeNeed(c);
-  return `<strong>${n.big}</strong>${n.pts ? `<p class="pts">${n.pts}</p>` : ''}<p>${escapeHtml(n.msg)}</p><p style="margin-top:12px">${g.now === null ? 'No scores yet.' : 'Grade so far: ' + g.now.toFixed(1) + '%'}</p>${c.mode !== 'points' && g.tot && !addsUpTo100(g.tot) ? `<p style="margin-top:8px;font-weight:600">Weights add up to ${+g.tot.toFixed(2)}%, not 100%. Check your syllabus.</p>` : ''}`;
+export function renderAnswer(course) {
+  const { total, now } = computeGrade(toPercentParts(course), +course.target || 0);
+  const { big, points, message } = describeNeed(course);
+  const isOff = course.mode !== 'points' && total && !addsUpTo100(total);
+  return `
+    <strong>${big}</strong>
+    ${points ? `<p class="pts">${points}</p>` : ''}
+    <p>${escapeHtml(message)}</p>
+    <p class="more">${now === null ? 'No scores yet.' : `Grade so far: ${now.toFixed(1)}%`}</p>
+    ${isOff ? `<p class="more"><b>Weights add up to ${round2(total)}%, not 100%. Check your syllabus.</b></p>` : ''}`;
 }
 
 export function drawNeeds() {
+  const needs = state.planner.classes.map((course) => {
+    const { big, message } = describeNeed(course);
+    return `
+      <div class="need">
+        <div class="row middle">
+          <span class="dot" style="--c:${safeColor(course.color)}"></span>
+          <b>${escapeHtml(course.name)}</b>
+        </div>
+        <strong>${big}</strong>
+        <p class="soft">${escapeHtml(message)}</p>
+      </div>`;
+  });
   $('needs').innerHTML =
-    state.planner.classes
-      .map((c) => {
-        const n = describeNeed(c);
-        return `<div class="need"><div class="row" style="align-items:center"><span class="dot" style="--c:${safeColor(c.color)}"></span><b>${escapeHtml(c.name)}</b></div><strong>${n.big}</strong><p class="soft">${escapeHtml(n.msg)}</p></div>`;
-      })
-      .join('') || '<p class="empty">Add a class under Grades to see this.</p>';
+    needs.join('') || '<p class="empty">Add a class under Grades to see this.</p>';
 }
 
 export function drawTasks() {
-  const f = $('filter').value,
-    q = $('q').value.toLowerCase();
-  const l = state.planner.tasks
-    .filter((t) => (!f || t.cid === f) && t.title.toLowerCase().includes(q))
+  const classId = $('filter').value;
+  const search = $('q').value.trim().toLowerCase();
+  const tasks = state.planner.tasks
+    .filter((t) => (!classId || t.cid === classId) && t.title.toLowerCase().includes(search))
     .sort((a, b) => a.done - b.done || byDueDate(a, b));
-  $('tasks').innerHTML =
-    l.map(renderTask).join('') ||
-    `<p class="empty">${state.planner.tasks.length ? 'Nothing matches.' : 'Nothing due yet. Add a due date or import your calendar.'}</p>`;
+  const empty = state.planner.tasks.length
+    ? 'Nothing matches.'
+    : 'Nothing due yet. Add a due date or import your calendar.';
+  $('tasks').innerHTML = tasks.map(renderTask).join('') || `<p class="empty">${empty}</p>`;
 }
 
-export function drawClasses() {
+function renderPart(part, isPoints) {
+  const number = (field, label) =>
+    `<input data-f="${field}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(part[field])}" aria-label="${label}">`;
+  return `
+    <div class="part" data-p="${escapeHtml(part.id)}">
+      <input data-f="n" maxlength="100" value="${escapeHtml(part.n)}" aria-label="Name">
+      ${number('w', isPoints ? 'Points possible' : 'Weight percent')}
+      ${number('s', isPoints ? 'Points earned' : 'Score percent')}
+      <button class="plain" data-delp aria-label="Remove ${escapeHtml(part.n)}">✕</button>
+    </div>`;
+}
+
+function renderClass(course) {
+  const isPoints = course.mode === 'points';
+  return `
+    <div class="cls" data-c="${escapeHtml(course.id)}">
+      <div class="work">
+        <div class="row between top">
+          <h3 class="name">
+            <span class="dot" style="--c:${safeColor(course.color)}"></span>
+            <input data-rename maxlength="100" value="${escapeHtml(course.name)}" aria-label="Class name">
+          </h3>
+          <button class="plain" data-delc aria-label="Remove ${escapeHtml(course.name)}">Remove</button>
+        </div>
+        <div class="parts">
+          <label class="mode">
+            Graded by<select data-mode>
+              <option value="percent">Percent weights</option>
+              <option value="points" ${isPoints ? 'selected' : ''}>Points</option>
+            </select>
+          </label>
+          <div class="part soft">
+            <span>Graded work</span>
+            <span>${isPoints ? 'Out of' : 'Weight %'}</span>
+            <span>${isPoints ? 'You got' : 'Score %'}</span>
+            <span></span>
+          </div>
+          ${course.parts.map((part) => renderPart(part, isPoints)).join('')}
+          <button data-addp>Add graded work</button>
+        </div>
+      </div>
+      <div class="ans">
+        <p>You need</p>
+        <div class="out">${renderAnswer(course)}</div>
+        <label>
+          Target grade %<input data-target type="number" min="0" inputmode="decimal" value="${escapeHtml(course.target)}">
+        </label>
+        <div class="row">
+          <button data-t="90">A 90</button>
+          <button data-t="80">B 80</button>
+          <button data-t="70">C 70</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function drawClasses() {
   $('classes').innerHTML =
-    state.planner.classes
-      .map(
-        (c) =>
-          `<div class="cls" data-c="${escapeHtml(c.id)}"><div class="work"><div class="row between top"><h3 class="name"><span class="dot" style="--c:${safeColor(c.color)}"></span><input data-rename maxlength="100" value="${escapeHtml(c.name)}" aria-label="Class name"></h3><button class="plain" data-delc>Remove class</button></div><div class="parts"><label style="max-width:260px;margin:0 0 10px">Graded by<select data-mode><option value="percent">Percent weights</option><option value="points" ${c.mode === 'points' ? 'selected' : ''}>Points</option></select></label><div class="part soft"><span>Graded work</span><span>${c.mode === 'points' ? 'Out of' : 'Weight %'}</span><span>${c.mode === 'points' ? 'You got' : 'Score %'}</span><span></span></div>${c.parts.map((p) => `<div class="part" data-p="${escapeHtml(p.id)}"><input data-f="n" maxlength="100" value="${escapeHtml(p.n)}" aria-label="Name"><input data-f="w" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.w)}" aria-label="${c.mode === 'points' ? 'Points possible' : 'Weight percent'}"><input data-f="s" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(p.s)}" aria-label="${c.mode === 'points' ? 'Points earned' : 'Score percent'}"><button class="plain" data-delp aria-label="Remove ${escapeHtml(p.n)}">✕</button></div>`).join('')}<button data-addp style="margin-top:12px">Add graded work</button></div></div><div class="ans"><p>You need</p><div class="out">${renderAnswer(c)}</div><label style="margin-top:16px">Target grade %<input data-target type="number" min="0" inputmode="decimal" value="${escapeHtml(c.target)}"></label><div class="row" style="margin-top:10px"><button data-t="90">A 90</button><button data-t="80">B 80</button><button data-t="70">C 70</button></div></div></div>`,
-      )
-      .join('') || '<p class="empty">Add your first class below.</p>';
+    state.planner.classes.map(renderClass).join('') ||
+    '<p class="empty">Add your first class below.</p>';
+}
+
+const MOST_IN_CELL = 3;
+function renderMonthDay(date, month) {
+  const day = toISODate(date);
+  const tasks = state.planner.tasks.filter((t) => t.date === day).sort(byDueDate);
+  const extra = tasks.length - MOST_IN_CELL;
+  const spoken = [
+    formatDate(day, { weekday: 'long', month: 'long', day: 'numeric' }),
+    tasks.length ? `${tasks.length} due: ${tasks.map((t) => t.title).join(', ')}` : 'nothing due',
+  ].join(', ');
+  const classes = [
+    'cell',
+    date.getMonth() !== month && 'off',
+    day === daysFromToday(0) && 'now',
+  ].filter(Boolean);
+  return `
+    <button class="${classes.join(' ')}" data-day="${day}" aria-pressed="${day === view.pickedDay}" aria-label="${escapeHtml(spoken)}">
+      <b>${date.getDate()}</b>
+      ${tasks
+        .slice(0, MOST_IN_CELL)
+        .map((t) => `<i style="--c:${classColor(t)}">${escapeHtml(t.title)}</i>`)
+        .join('')}
+      ${extra > 0 ? `<small>+${extra}</small>` : ''}
+    </button>`;
 }
 
 export function drawMonth() {
-  const y = view.month.getFullYear(),
-    m = view.month.getMonth(),
-    st = new Date(y, m, 1);
-  $('mname').textContent = st.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  let h = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-    .map((d) => `<div class="h">${d}</div>`)
-    .join('');
-  const n = Math.ceil((st.getDay() + new Date(y, m + 1, 0).getDate()) / 7) * 7;
-  for (let i = 0; i < n; i++) {
-    const d = new Date(y, m, 1 - st.getDay() + i),
-      k = toISODate(d),
-      l = state.planner.tasks.filter((t) => t.date === k).sort(byDueDate);
-    h += `<button class="cell ${d.getMonth() !== m ? 'off' : ''} ${k === daysFromToday(0) ? 'now' : ''}" data-day="${k}"><b>${d.getDate()}</b>${l
-      .slice(0, 3)
-      .map((t) => `<i style="--c:${classColor(t)}">${escapeHtml(t.title)}</i>`)
-      .join('')}${l.length > 3 ? `<small>+${l.length - 3}</small>` : ''}</button>`;
-  }
-  $('cal').innerHTML = h;
-  $('picked').innerHTML = view.pickedDay
-    ? `<div class="row between"><h3>${formatDate(view.pickedDay, { weekday: 'long', month: 'long', day: 'numeric' })}</h3><button data-addon="${view.pickedDay}">Add due date</button></div>` +
-      (state.planner.tasks
-        .filter((t) => t.date === view.pickedDay)
-        .sort(byDueDate)
-        .map(renderTask)
-        .join('') || '<p class="empty">Nothing due.</p>')
-    : '<p class="soft">Pick a day to see or add due dates.</p>';
+  const year = view.month.getFullYear();
+  const month = view.month.getMonth();
+  const first = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells = Math.ceil((first.getDay() + daysInMonth) / 7) * 7;
+
+  $('mname').textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  $('cal').innerHTML =
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+      .map((name) => `<div class="h">${name}</div>`)
+      .join('') +
+    Array.from({ length: cells }, (_, i) =>
+      renderMonthDay(new Date(year, month, 1 - first.getDay() + i), month),
+    ).join('');
+  drawPickedDay();
 }
 
-export function drawBudget() {
-  const mk = daysFromToday(0).slice(0, 7),
-    l = state.planner.spend.filter((s) => s.date.startsWith(mk)).reverse(),
-    sum = l.reduce((a, s) => a + s.amt, 0),
-    left = state.planner.income - sum,
-    d = new Date(),
-    days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1;
-  $('left').textContent = formatMoney(left);
-  $('left').classList.toggle('over', left < 0);
-  $('daily').textContent =
-    left > 0
-      ? `About ${formatMoney(left / days)} a day for the ${days} day${days > 1 ? 's' : ''} left.`
-      : state.planner.income
-        ? "You've spent this month's money."
-        : 'Set your monthly amount to start.';
-  $('cash').hidden = !state.planner.income;
-  $('cash').innerHTML =
-    `Left to spend this month<strong class="${left < 0 ? 'over' : ''}">${formatMoney(left)}</strong><span class="soft">${left > 0 ? 'About ' + formatMoney(left / days) + ' a day' : "You've spent this month's money"}</span>`;
-  if (document.activeElement !== $('income')) $('income').value = state.planner.income || '';
-  $('spent').innerHTML =
-    l
-      .map(
-        (s) =>
-          `<div class="task"><span class="t">${escapeHtml(s.what)}<small>${escapeHtml(s.cat)}, ${formatDate(s.date, { month: 'short', day: 'numeric' })}</small></span><b>${formatMoney(s.amt)}</b><button class="plain" data-dels="${escapeHtml(s.id)}" aria-label="Remove ${escapeHtml(s.what)}">✕</button></div>`,
-      )
-      .join('') || '<p class="empty">No spending logged this month.</p>';
-  const by = {},
-    lim = state.planner.limits || {};
-  l.forEach((s) => (by[s.cat] = (by[s.cat] || 0) + s.amt));
-  if (!$('cats').firstChild)
-    $('cats').innerHTML = CATEGORIES.map(
-      (c) =>
-        `<div class="cat" data-cat="${c}"><div class="row"><span><b>${c}</b> <span class="amt"></span></span><label>of $<input id="lim-${c}" type="number" min="0" step="1" inputmode="decimal" placeholder="none" aria-label="${c} limit for the month"></label></div><div class="bar"><div></div></div></div>`,
-    ).join('');
-  for (const e of $('cats').children) {
-    const c = e.dataset.cat,
-      v = by[c] || 0,
-      m = +lim[c] || 0,
-      i = e.querySelector('input'),
-      bar = e.querySelector('.bar'),
-      amt = e.querySelector('.amt');
-    amt.textContent = formatMoney(v) + (m && v > m ? `, ${formatMoney(v - m)} over` : '');
-    amt.classList.toggle('over', m > 0 && v > m);
-    if (document.activeElement !== i) i.value = m || '';
-    bar.hidden = !m;
-    bar.classList.toggle('full', v > m);
-    bar.firstChild.style.width = (m ? Math.min(100, (v / m) * 100) : 0) + '%';
+function drawPickedDay() {
+  const day = view.pickedDay;
+  if (!day) {
+    $('picked').innerHTML = '<p class="soft">Pick a day to see or add due dates.</p>';
+    return;
   }
-  const tot = CATEGORIES.reduce((a, c) => a + (+lim[c] || 0), 0);
+  const tasks = state.planner.tasks.filter((t) => t.date === day).sort(byDueDate);
+  $('picked').innerHTML = `
+    <div class="row between">
+      <h3>${formatDate(day, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>
+      <button data-addon="${day}">Add due date</button>
+    </div>
+    ${tasks.map(renderTask).join('') || '<p class="empty">Nothing due.</p>'}`;
+}
+
+const renderSpending = (item) => `
+  <div class="task">
+    <span class="t">
+      ${escapeHtml(item.what)}
+      <small>${escapeHtml(item.cat)}, ${formatDate(item.date, { month: 'short', day: 'numeric' })}</small>
+    </span>
+    <b>${formatMoney(item.amt)}</b>
+    <button class="plain" data-dels="${escapeHtml(item.id)}" aria-label="Remove ${escapeHtml(item.what)}">✕</button>
+  </div>`;
+
+const sum = (numbers) => round2(numbers.reduce((total, n) => total + n, 0));
+
+export function drawBudget() {
+  const { income, spend, limits = {} } = state.planner;
+  const thisMonth = daysFromToday(0).slice(0, 7);
+  const spent = spend.filter((s) => s.date.startsWith(thisMonth)).reverse(); // Newest first.
+  const left = round2(income - sum(spent.map((s) => s.amt)));
+  const now = new Date();
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  const perDay = `About ${formatMoney(left / daysLeft)} a day`;
+  const isOver = left < 0;
+
+  $('left').textContent = formatMoney(left);
+  $('left').classList.toggle('over', isOver);
+  if (left > 0) $('daily').textContent = `${perDay} for the ${plural(daysLeft, 'day')} left.`;
+  else if (income) $('daily').textContent = "You've spent this month's money.";
+  else $('daily').textContent = 'Set your monthly amount to start.';
+
+  $('cash').hidden = !income;
+  $('cash').innerHTML = `
+    Left to spend this month
+    <strong class="${isOver ? 'over' : ''}">${formatMoney(left)}</strong>
+    <span class="soft">${left > 0 ? perDay : "You've spent this month's money"}</span>`;
+
+  if (document.activeElement !== $('income')) $('income').value = income || '';
+  $('spent').innerHTML =
+    spent.map(renderSpending).join('') || '<p class="empty">No spending logged this month.</p>';
+
+  drawLimits(spent, limits);
+  const totalLimits = sum(CATEGORIES.map((c) => +limits[c] || 0));
   $('limsum').textContent =
-    tot && state.planner.income && tot > state.planner.income
-      ? `Your limits add up to ${formatMoney(tot)}, which is more than the ${formatMoney(state.planner.income)} you have.`
+    income && totalLimits > income
+      ? `Your limits add up to ${formatMoney(totalLimits)}, which is more than the ${formatMoney(income)} you have.`
       : '';
 }
+
+const renderLimit = (category) => `
+  <div class="cat" data-cat="${category}">
+    <div class="row">
+      <span><b>${category}</b> <span class="amt"></span></span>
+      <label>
+        of $<input type="number" min="0" step="1" inputmode="decimal" placeholder="none" aria-label="${category} limit for the month">
+      </label>
+    </div>
+    <div class="bar"><div></div></div>
+  </div>`;
+
+function drawLimits(spent, limits) {
+  // Built once and then updated in place, so typing a limit doesn't lose the box.
+  if (!$('cats').firstElementChild) $('cats').innerHTML = CATEGORIES.map(renderLimit).join('');
+  for (const row of $('cats').children) {
+    const category = row.dataset.cat;
+    const used = sum(spent.filter((s) => s.cat === category).map((s) => s.amt));
+    const limit = +limits[category] || 0;
+    const isOver = limit > 0 && used > limit;
+    const amount = row.querySelector('.amt');
+    const input = row.querySelector('input');
+    const bar = row.querySelector('.bar');
+
+    amount.textContent = formatMoney(used) + (isOver ? `, ${formatMoney(used - limit)} over` : '');
+    amount.classList.toggle('over', isOver);
+    if (document.activeElement !== input) input.value = limit || '';
+    bar.hidden = !limit;
+    bar.classList.toggle('full', isOver);
+    bar.firstElementChild.style.width = `${limit ? Math.min(100, (used / limit) * 100) : 0}%`;
+  }
+}
+
+function renderWeekDay(n) {
+  const day = daysFromToday(n);
+  const tasks = state.planner.tasks.filter((t) => t.date === day).sort(byDueDate);
+  const chips = tasks.map(
+    (t) =>
+      `<button class="chip ${t.done ? 'done' : ''}" style="--c:${classColor(t)}" data-edit="${escapeHtml(t.id)}">${escapeHtml(t.title)}</button>`,
+  );
+  return `
+    <div class="day ${n ? '' : 'now'}">
+      <span>${n ? formatDate(day, { weekday: 'short' }) : 'Today'}</span>
+      <b>${parseDate(day).getDate()}</b>
+      <div class="list">${chips.join('')}</div>
+    </div>`;
+}
+
+function drawWeek() {
+  const today = daysFromToday(0);
+  const open = state.planner.tasks.filter((t) => !t.done);
+  const soon = open.filter((t) => t.date >= today && t.date <= daysFromToday(6)).length;
+  const late = open.filter((t) => t.date < today).length;
+  $('headline').textContent =
+    `${soon ? plural(soon, 'thing') : 'Nothing'} due in the next 7 days` +
+    (late ? `, ${late} late` : '');
+  $('days').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(renderWeekDay).join('');
+}
+
+/** Refills a list of classes without losing what was picked. */
+function drawClassOptions(select, firstOption) {
+  const picked = select.value;
+  const options = state.planner.classes.map(
+    (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`,
+  );
+  select.innerHTML = `<option value="">${firstOption}</option>${options.join('')}`;
+  select.value = findClass(picked) ? picked : '';
+}
+
+/** True while someone is typing in Grades, when a redraw would take the box away from them. */
+export const isTypingGrades = () => {
+  const box = document.activeElement;
+  return box?.tagName === 'INPUT' && $('classes').contains(box);
+};
 
 const listeners = [];
 /** Runs a function after every redraw, for parts of the page that draw themselves. */
@@ -170,42 +345,14 @@ export const onDraw = (listener) => listeners.push(listener);
 
 /** Redraws everything. `keepGrades` leaves the Grades inputs alone while someone is typing in them. */
 export function draw({ keepGrades = false } = {}) {
-  const t0 = daysFromToday(0),
-    wk = state.planner.tasks.filter(
-      (t) => !t.done && t.date >= t0 && t.date <= daysFromToday(6),
-    ).length,
-    late = state.planner.tasks.filter((t) => !t.done && t.date < t0).length;
-  $('sample').hidden = !state.planner.sample;
-  const none =
-    !state.planner.sample && !state.planner.classes.length && !state.planner.tasks.length;
-  $('start').parentNode.hidden = !none;
-  $('full').hidden = none;
-  const tc = $('tclass').value;
-  $('headline').textContent =
-    (wk
-      ? `${wk} thing${wk > 1 ? 's' : ''} due in the next 7 days`
-      : 'Nothing due in the next 7 days') + (late ? `, ${late} late` : '');
-  $('days').innerHTML = [0, 1, 2, 3, 4, 5, 6]
-    .map((n) => {
-      const k = daysFromToday(n);
-      return `<div class="day ${n ? '' : 'now'}"><span>${n ? formatDate(k, { weekday: 'short' }) : 'Today'}</span><b>${parseDate(k).getDate()}</b><div class="list">${state.planner.tasks
-        .filter((t) => t.date === k)
-        .sort(byDueDate)
-        .map(
-          (t) =>
-            `<button class="chip ${t.done ? 'done' : ''}" style="--c:${classColor(t)}" data-edit="${escapeHtml(t.id)}">${escapeHtml(t.title)}</button>`,
-        )
-        .join('')}</div></div>`;
-    })
-    .join('');
-  const f = $('filter').value,
-    o = state.planner.classes
-      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
-      .join('');
-  $('filter').innerHTML = '<option value="">All</option>' + o;
-  $('filter').value = findClass(f) ? f : '';
-  $('tclass').innerHTML = '<option value="">No class</option>' + o;
-  $('tclass').value = findClass(tc) ? tc : '';
+  const { sample, classes, tasks } = state.planner;
+  const isEmpty = !sample && !classes.length && !tasks.length;
+  $('sample').hidden = !sample;
+  $('start').parentNode.hidden = !isEmpty;
+  $('full').hidden = isEmpty;
+  drawClassOptions($('filter'), 'All');
+  drawClassOptions($('tclass'), 'No class');
+  drawWeek();
   drawTasks();
   drawNeeds();
   if (!keepGrades) drawClasses();
@@ -214,16 +361,23 @@ export function draw({ keepGrades = false } = {}) {
   for (const listener of listeners) listener();
 }
 
+const VIEWS = ['week', 'month', 'plan', 'grades', 'budget', 'data'];
+
+/** Shows the section named in the address, such as #grades. */
 export function route() {
-  const v = ['week', 'month', 'plan', 'grades', 'budget', 'data'].includes(location.hash.slice(1))
-    ? location.hash.slice(1)
-    : 'week';
-  for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-' + v;
-  for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === '#' + v) {
-      a.setAttribute('aria-current', 'page');
-      a.parentNode.scrollLeft = a.offsetLeft - a.parentNode.offsetLeft - 60;
-    } else a.removeAttribute('aria-current');
+  const asked = location.hash.slice(1);
+  const name = VIEWS.includes(asked) ? asked : 'week';
+  for (const section of document.querySelectorAll('main > section')) {
+    section.hidden = section.id !== `v-${name}`;
+  }
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash !== `#${name}`) {
+      link.removeAttribute('aria-current');
+      continue;
+    }
+    link.setAttribute('aria-current', 'page');
+    const nav = link.parentNode;
+    nav.scrollLeft = link.offsetLeft - nav.offsetLeft - 60; // On a phone, not every tab fits.
   }
 }
 

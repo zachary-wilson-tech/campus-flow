@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'Albert Sans';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/albert-sans-latin-wght-normal.woff2') format('woff2');
+}
 :root {
   color-scheme: light dark;
   --forest: #234b43;
@@ -10,12 +16,6 @@
   --go: light-dark(#234b43, #a8b8a2);
   --goink: light-dark(#f6f2e9, #17231f);
   --hot: light-dark(#b23a22, #ff9a80);
-}
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -115,6 +115,9 @@ label > select {
   flex-wrap: wrap;
   gap: 10px;
   align-items: end;
+}
+.middle {
+  align-items: center;
 }
 .between {
   justify-content: space-between;
@@ -297,6 +300,12 @@ header button {
     column-gap: 12px;
     align-items: center;
   }
+  .day > span {
+    align-self: end;
+  }
+  .day > b {
+    align-self: start;
+  }
   .day .list {
     grid-area: 1/2/3/3;
   }
@@ -454,6 +463,22 @@ header button {
   }
 }
 
+.parts .mode {
+  max-width: 260px;
+  margin-bottom: 10px;
+}
+.parts [data-addp] {
+  margin-top: 12px;
+}
+.ans .more {
+  margin-top: 10px;
+}
+.ans label {
+  margin-top: 16px;
+}
+.ans .row {
+  margin-top: 10px;
+}
 .cls {
   background: var(--card);
   border-radius: 12px;
@@ -602,18 +627,45 @@ header button {
   min-height: 96px;
   margin: 4px 0 10px;
 }
-#review {
+#review,
+#icsreview {
   background: var(--card);
   border-radius: 12px;
   padding: 20px;
-  margin-top: 18px;
+  margin: 18px 0;
 }
 #review h3 {
   margin: 24px 0 4px;
 }
+.cal {
+  border: 0;
+  padding: 0;
+  margin: 20px 0 0;
+  min-width: 0;
+}
+.cal legend {
+  padding: 0;
+  font-weight: 600;
+}
+.cal .row {
+  margin-top: 8px;
+}
+.cal label {
+  flex: 1 1 180px;
+}
+#icsreview {
+  scroll-margin: 16px;
+}
+#icsreview > .row {
+  margin-top: 22px;
+}
+#sylmsg a {
+  color: inherit;
+  font-weight: 600;
+}
 .rv {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 170px;
+  grid-template-columns: 28px minmax(0, 1fr) 160px 140px;
   gap: 10px;
   align-items: center;
   margin-top: 8px;
@@ -634,14 +686,23 @@ summary {
   font-weight: 600;
 }
 @media (max-width: 600px) {
-  #review {
+  #review,
+  #icsreview {
     padding: 16px;
   }
   .rv:not(.w) {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 6fr) minmax(0, 5fr);
   }
-  .rv:not(.w) [data-r='date'] {
+  .rv:not(.w) [data-r='title'] {
+    grid-column: 2 / -1;
+  }
+  .rv:not(.w) [data-r='date'],
+  .rv [data-r='day'] {
     grid-column: 2;
+  }
+  /* The whole box opens the picker on a phone, so the icon only takes up room. */
+  .rv ::-webkit-calendar-picker-indicator {
+    display: none;
   }
 }
 
@@ -686,11 +747,16 @@ dialog form {
 }
 @media (max-width: 480px) {
   header h1 {
-    font-size: 21px;
+    font-size: 20px;
+    white-space: nowrap;
   }
   header button {
-    padding-inline: 11px;
-    font-size: 15px;
+    padding-inline: 9px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  header .row {
+    flex-wrap: nowrap;
   }
   header .row {
     gap: 6px;
