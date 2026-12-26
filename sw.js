@@ -19,6 +19,7 @@ const FILES = [
   'src/import-syllabus.js',
   'src/import.js',
   'src/lib/backup.js',
+  'src/lib/budget.js',
   'src/lib/calendar-import.js',
   'src/lib/calendar.js',
   'src/lib/dates.js',

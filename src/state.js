@@ -11,8 +11,9 @@ export const blankPlanner = () => ({
   sample: false,
   classes: [],
   tasks: [],
-  income: 0,
   spend: [],
+  limits: {},
+  payday: null,
 });
 
 export const state = {
@@ -102,12 +103,14 @@ export function samplePlanner() {
     time,
     done: false,
   });
-  const spent = (what, amt, cat, daysAgo) => {
-    const today = daysFromToday(0);
-    const date = daysFromToday(-daysAgo);
-    const isThisMonth = date.slice(0, 7) === today.slice(0, 7);
-    return { id: newId(), what, amt, cat, date: isThisMonth ? date : today };
-  };
+  const spent = (what, amt, cat, daysAgo) => ({
+    id: newId(),
+    what,
+    amt,
+    cat,
+    date: daysFromToday(-daysAgo),
+  });
+  const received = (what, amt, daysAgo) => ({ ...spent(what, amt, 'Other', daysAgo), kind: 'in' });
   const [sage, gold, blue, coral, violet] = CLASS_COLORS;
   return {
     v: 1,
@@ -155,18 +158,21 @@ export function samplePlanner() {
       task('Observation report', 'c2', 12),
       task('Paper 2 final', 'c3', 13, '23:59'),
     ],
-    income: 600,
     limits: { Food: 200, Gas: 75, Bills: 50, Fun: 60, Other: 20 },
+    payday: { date: daysFromToday(9), every: 'twoweeks', aside: 60 },
     spend: [
+      received('Paycheck', 260, 21),
       spent('Phone bill', 45, 'Bills', 20),
       spent('Lab notebook', 18.5, 'School', 17),
       spent('Groceries', 62.35, 'Food', 14),
       spent('Gas', 38, 'Gas', 12),
       spent('Movie night', 16, 'Fun', 9),
       spent('Pizza', 14.25, 'Food', 7),
+      received('Paycheck', 260, 6),
       spent('Groceries', 54.8, 'Food', 5),
       spent('Gas', 35.5, 'Gas', 3),
       spent('Haircut', 25, 'Other', 2),
+      received('Sold a textbook', 30, 1),
       spent('Coffee', 5.75, 'Food', 0),
     ],
   };

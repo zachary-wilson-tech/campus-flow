@@ -1,11 +1,6 @@
-import { parseDate, toISODate } from './dates.js';
+import { addDays, parseDate } from './dates.js';
 
 const MOST = 60; // A year of weekly items, so a mistyped end date can't create thousands.
-
-const addDays = (iso, days) => {
-  const d = parseDate(iso);
-  return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
-};
 
 /**
  * Every date from `from` to `until`, a number of weeks apart.

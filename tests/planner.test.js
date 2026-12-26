@@ -41,7 +41,6 @@ test('undo takes back one change, and keeps what arrived from another device sin
     classes: [],
     tasks: [{ id: 'a', title: 'Lab' }],
     spend: [],
-    income: 100,
     limits: {},
   };
   const before = toRecords(planner);

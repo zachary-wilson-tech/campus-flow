@@ -1,17 +1,19 @@
-// For syncing, the planner is broken into small records: one per class, due date and expense.
+// For syncing, the planner is broken into small records: one per class, due date and budget entry.
 // Two devices can then change different things at once without overwriting each other.
 // A record is an id and a string of JSON. An empty string means "deleted".
 const LISTS = { c: 'classes', t: 'tasks', s: 'spend' };
+const SETTINGS = ['m_limits', 'm_payday'];
+const isKnown = (id) => SETTINGS.includes(id) || Object.hasOwn(LISTS, id.split('_')[0]);
 
 export function toRecords(planner) {
-  const records = {};
+  const records = { ...planner.unknown };
   for (const [prefix, list] of Object.entries(LISTS)) {
     for (const item of planner[list]) records[`${prefix}_${item.id}`] = JSON.stringify(item);
   }
-  if (planner.income) records.m_income = String(planner.income);
   if (planner.limits && Object.keys(planner.limits).length) {
     records.m_limits = JSON.stringify(planner.limits);
   }
+  if (planner.payday) records.m_payday = JSON.stringify(planner.payday);
   return records;
 }
 
@@ -25,8 +27,13 @@ export function applyRecords(planner, records) {
       .map((id) => JSON.parse(records[id]))
       .sort((a, b) => (at(a) === at(b) ? (a.id < b.id ? -1 : 1) : at(a) - at(b)));
   }
-  planner.income = +records.m_income || 0;
   planner.limits = records.m_limits ? JSON.parse(records.m_limits) : {};
+  planner.payday = records.m_payday ? JSON.parse(records.m_payday) : null;
+  // A newer version of the app on another device may save things this one hasn't heard of. Leaving
+  // them out would look like deleting them, so they're kept and passed along.
+  planner.unknown = Object.fromEntries(
+    Object.entries(records).filter(([id, value]) => value && !isKnown(id)),
+  );
 }
 
 /**

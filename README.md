@@ -11,7 +11,7 @@ A semester planner for college students. Drop in a syllabus and it finds the due
 - **Reads a syllabus.** PDF, Word or text. It finds due dates, weekly work and grading weights or points. Nothing is saved until you have checked it.
 - **Imports calendars.** Reads `.ics` files from Canvas, Google or Outlook. It leaves out Canvas's class meetings, sorts the rest by class, and moves dates that changed when you import again, without making copies.
 - **Works out grades.** Shows the score you need on what's left to finish with the grade you want.
-- **Tracks a monthly budget,** with limits by type.
+- **Tracks your money,** in and out, and works out what you can spend a day until payday. You can keep some aside for bills and set monthly limits by type.
 - **Suggests study days,** spread out before a test and away from your busiest days.
 - **Syncs between devices** if you sign in, and opens without a connection.
 
@@ -28,6 +28,7 @@ Plain JavaScript modules, HTML and CSS. There is no framework and no build step.
 | Reading and writing calendar files | `src/lib/calendar.js` |
 | Sorting Canvas events into classes, without copies | `src/lib/calendar-import.js` |
 | Grade math | `src/lib/grades.js` |
+| Balance, paydays and spending per day | `src/lib/budget.js` |
 | Sync between devices | `src/lib/sync-engine.js` |
 | Offline copy | `sw.js` |
 | Database table and security rules | `db/setup.sql` |

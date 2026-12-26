@@ -595,13 +595,79 @@ header button {
   gap: 10px;
   align-items: end;
 }
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.switch {
+  grid-column: 1/-1;
+  justify-self: start;
+  display: flex;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.switch label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.switch label:has(:checked) {
+  background: var(--go);
+  color: var(--goink);
+}
+.switch label:has(:focus-visible) {
+  outline: 3px solid var(--go);
+  outline-offset: 2px;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  min-height: 0;
+  margin: 0;
+}
+.plus {
+  color: var(--go);
+}
+#fixfirst #fix {
+  margin: 16px 0 24px;
+}
+#spend button {
+  justify-self: start;
+}
+#fix {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+#payday {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 10px;
+  margin-top: 18px;
+}
+#payday label:last-child {
+  grid-column: 1/-1;
+}
 @media (max-width: 600px) {
   #spend {
     grid-template-columns: 1fr 1fr;
   }
-  #spend label:first-child,
+  #spend .switch + label,
   #spend button {
     grid-column: 1/-1;
+    justify-self: stretch;
   }
 }
 
