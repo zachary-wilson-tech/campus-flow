@@ -40,7 +40,7 @@ export function computeGrade(parts, target) {
   }
   const rest = total - graded;
   return {
-    tot: total,
+    total,
     rest,
     now: graded ? earned / graded : null,
     need: rest > 0 && total ? (target * total - earned) / rest : null,

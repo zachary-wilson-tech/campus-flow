@@ -19,6 +19,8 @@ export const state = {
   planner: blankPlanner(),
   /** Results of a syllabus import, waiting for the person to check them. */
   review: null,
+  /** A calendar import, waiting for the person to say which class is which. */
+  calendar: null,
   /** The records before and after the last change that can be undone. See actions.js. */
   undo: null,
   /** What sync last agreed with the server, and whose planner this is. See sync-engine.js. */
@@ -51,6 +53,7 @@ export function clearLocal() {
   Object.assign(state, {
     planner: blankPlanner(),
     review: null,
+    calendar: null,
     undo: null,
     shadow: {},
     owner: '',
@@ -82,90 +85,89 @@ export function newClass(name, parts) {
   };
 }
 
+/** Made-up classes and dates, always set around today, for "See a sample". */
 export function samplePlanner() {
-  const c = (n, i, target, p) => ({
-      id: 'c' + i,
-      name: n,
-      color: CLASS_COLORS[i],
-      target,
-      parts: p.map(([n, w, s]) => ({ id: newId(), n, w, s })),
-    }),
-    t = (title, cid, n, time = '') => ({
-      id: newId(),
-      title,
-      cid,
-      date: daysFromToday(n),
-      time,
-      done: false,
-    });
+  const course = (id, name, color, target, parts) => ({
+    id,
+    name,
+    color,
+    target,
+    parts: parts.map(([n, w, s]) => ({ id: newId(), n, w, s })),
+  });
+  const task = (title, cid, daysAway, time = '') => ({
+    id: newId(),
+    title,
+    cid,
+    date: daysFromToday(daysAway),
+    time,
+    done: false,
+  });
+  const spent = (what, amt, cat, daysAgo) => {
+    const today = daysFromToday(0);
+    const date = daysFromToday(-daysAgo);
+    const isThisMonth = date.slice(0, 7) === today.slice(0, 7);
+    return { id: newId(), what, amt, cat, date: isThisMonth ? date : today };
+  };
+  const [sage, gold, blue, coral, violet] = CLASS_COLORS;
   return {
     v: 1,
     sample: true,
     classes: [
-      c('Data Structures', 0, 90, [
+      course('c0', 'Data Structures', sage, 90, [
         ['Homework', 30, 94],
         ['Midterm', 30, 86],
         ['Final', 40, ''],
       ]),
-      c('Calculus III', 1, 80, [
+      course('c1', 'Calculus III', gold, 80, [
         ['Quizzes', 20, 78],
         ['Exams 1 and 2', 50, 81],
         ['Final', 30, ''],
       ]),
-      c('Astronomy', 2, 90, [
+      course('c2', 'Astronomy', blue, 90, [
         ['Labs', 40, 97],
         ['Midterm', 30, 91],
         ['Final', 30, ''],
       ]),
-      c('English Comp II', 3, 90, [
+      course('c3', 'English Comp II', coral, 90, [
         ['Reading responses', 25, 95],
         ['Papers 1 and 2', 45, 88],
         ['Portfolio', 30, ''],
       ]),
-      c('US History', 4, 80, [
+      course('c4', 'US History', violet, 80, [
         ['Discussion posts', 20, 90],
         ['Exams 1 and 2', 50, 74],
         ['Final', 30, ''],
       ]),
     ],
     tasks: [
-      t('Read chapter 4', 'c2', -1),
-      t('Quiz 5', 'c1', 0, '14:00'),
-      t('Linked list lab', 'c0', 1, '23:59'),
-      t('Moon phase log', 'c2', 2),
-      t('Problem set 6', 'c1', 3, '23:59'),
-      t('Hash table project', 'c0', 5, '23:59'),
-      t('Exam 2', 'c1', 9, '10:00'),
-      t('Observation report', 'c2', 12),
-      t('Discussion post', 'c4', 0, '23:59'),
-      t('Paper 2 draft', 'c3', 2, '17:00'),
-      t('Chapter 9 reading', 'c4', 4),
-      t('Reading response 6', 'c3', 6, '23:59'),
-      t('Exam 2', 'c4', 10, '09:00'),
-      t('Paper 2 final', 'c3', 13, '23:59'),
+      task('Read chapter 4', 'c2', -1),
+      task('Quiz 5', 'c1', 0, '14:00'),
+      task('Discussion post', 'c4', 0, '23:59'),
+      task('Linked list lab', 'c0', 1, '23:59'),
+      task('Moon phase log', 'c2', 2),
+      task('Paper 2 draft', 'c3', 2, '17:00'),
+      task('Problem set 6', 'c1', 3, '23:59'),
+      task('Chapter 9 reading', 'c4', 4),
+      task('Hash table project', 'c0', 5, '23:59'),
+      task('Reading response 6', 'c3', 6, '23:59'),
+      task('Exam 2', 'c1', 9, '10:00'),
+      task('Exam 2', 'c4', 10, '09:00'),
+      task('Observation report', 'c2', 12),
+      task('Paper 2 final', 'c3', 13, '23:59'),
     ],
     income: 600,
     limits: { Food: 200, Gas: 75, Bills: 50, Fun: 60, Other: 20 },
     spend: [
-      ['Phone bill', 45, 'Bills', 20],
-      ['Lab notebook', 18.5, 'School', 17],
-      ['Groceries', 62.35, 'Food', 14],
-      ['Gas', 38, 'Gas', 12],
-      ['Movie night', 16, 'Fun', 9],
-      ['Pizza', 14.25, 'Food', 7],
-      ['Groceries', 54.8, 'Food', 5],
-      ['Gas', 35.5, 'Gas', 3],
-      ['Haircut', 25, 'Other', 2],
-      ['Coffee', 5.75, 'Food', 0],
-    ].map(([what, amt, cat, n]) => ({
-      id: newId(),
-      what,
-      amt,
-      cat,
-      date:
-        daysFromToday(-n).slice(0, 7) === daysFromToday(0).slice(0, 7)
-          ? daysFromToday(-n)
-          : daysFromToday(0),
-    })),
+      spent('Phone bill', 45, 'Bills', 20),
+      spent('Lab notebook', 18.5, 'School', 17),
+      spent('Groceries', 62.35, 'Food', 14),
+      spent('Gas', 38, 'Gas', 12),
+      spent('Movie night', 16, 'Fun', 9),
+      spent('Pizza', 14.25, 'Food', 7),
+      spent('Groceries', 54.8, 'Food', 5),
+      spent('Gas', 35.5, 'Gas', 3),
+      spent('Haircut', 25, 'Other', 2),
+      spent('Coffee', 5.75, 'Food', 0),
+    ],
   };
 }

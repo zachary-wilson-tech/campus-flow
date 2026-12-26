@@ -1,60 +1,72 @@
 // Reading and writing .ics calendar files (the format is RFC 5545).
 import { parseDate, toISODate } from './dates.js';
 
-/** Due dates as a calendar file, each asking for a reminder: 24 hours before for timed
- *  items, and 6 PM the evening before for all-day ones. */
-export function toICS(tasks, name, now) {
-  const e = (s) =>
-      s
-        .replace(/\\/g, '\\\\')
-        .replace(/\n/g, ' ')
-        .replace(/([,;])/g, '\\$1'),
-    z = (d) => d.toISOString().replace(/[-:]|\.\d+/g, ''),
-    d8 = (d) => toISODate(d).replace(/-/g, ''),
-    out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Form and Flow Studio//Campus Flow//EN'];
-  for (const t of tasks) {
-    const d = parseDate(t.date),
-      c = name(t);
-    out.push('BEGIN:VEVENT', 'UID:' + t.id + '@campusflow', 'DTSTAMP:' + z(now));
-    if (t.time) {
-      const [h, m] = t.time.split(':');
-      d.setHours(h, m);
-      out.push('DTSTART:' + z(d), 'DTEND:' + z(new Date(+d + 15 * 6e4)));
-    } else
-      out.push(
-        'DTSTART;VALUE=DATE:' + d8(d),
-        'DTEND;VALUE=DATE:' + d8(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)),
-      );
-    out.push(
-      'SUMMARY:' + e(t.title + (c ? ' (' + c + ')' : '')),
+/** Commas, semicolons and backslashes have meanings of their own in these files. */
+const escapeText = (text) =>
+  text
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, ' ')
+    .replace(/([,;])/g, '\\$1');
+const unescapeText = (text) =>
+  text
+    .replace(/\\n/gi, ' ')
+    .replace(/\\([,;\\])/g, '$1')
+    .trim();
+
+const toUTC = (date) => date.toISOString().replace(/[-:]|\.\d+/g, '');
+const toDay = (date) => toISODate(date).replace(/-/g, '');
+
+const LONGEST_LINE = 74; // The format allows 75 bytes, and one is the space before a carried-on line.
+function foldLine(line) {
+  const encoder = new TextEncoder();
+  let folded = '';
+  let length = 0;
+  for (const character of line) {
+    const bytes = encoder.encode(character).length;
+    if (length + bytes > LONGEST_LINE) {
+      folded += '\r\n ';
+      length = 1;
+    }
+    folded += character;
+    length += bytes;
+  }
+  return folded;
+}
+
+/**
+ * Due dates as a calendar file, each asking for a reminder: 24 hours before for timed items, and
+ * 6 PM the evening before for all-day ones.
+ */
+export function toICS(tasks, className, now) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Form and Flow Studio//Campus Flow//EN',
+  ];
+  for (const task of tasks) {
+    const start = parseDate(task.date);
+    const course = className(task);
+    lines.push('BEGIN:VEVENT', `UID:${task.id}@campusflow`, `DTSTAMP:${toUTC(now)}`);
+    if (task.time) {
+      start.setHours(...task.time.split(':'));
+      const end = new Date(+start + 15 * 60_000);
+      lines.push(`DTSTART:${toUTC(start)}`, `DTEND:${toUTC(end)}`);
+    } else {
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+      lines.push(`DTSTART;VALUE=DATE:${toDay(start)}`, `DTEND;VALUE=DATE:${toDay(end)}`);
+    }
+    lines.push(
+      `SUMMARY:${escapeText(course ? `${task.title} (${course})` : task.title)}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      'DESCRIPTION:' + e(t.title),
-      'TRIGGER:' + (t.time ? '-P1D' : '-PT6H'),
+      `DESCRIPTION:${escapeText(task.title)}`,
+      `TRIGGER:${task.time ? '-P1D' : '-PT6H'}`,
       'END:VALARM',
       'END:VEVENT',
     );
   }
-  out.push('END:VCALENDAR');
-  const enc = new TextEncoder();
-  return (
-    out
-      .map((l) => {
-        let s = '',
-          n = 0;
-        for (const ch of l) {
-          const b = enc.encode(ch).length;
-          if (n + b > 74) {
-            s += '\r\n ';
-            n = 1;
-          }
-          s += ch;
-          n += b;
-        }
-        return s;
-      })
-      .join('\r\n') + '\r\n'
-  );
+  lines.push('END:VCALENDAR');
+  return `${lines.map(foldLine).join('\r\n')}\r\n`;
 }
 
 const MAX_UID = 200;
@@ -69,58 +81,71 @@ export function shortUid(uid) {
   return `${uid.slice(0, MAX_UID - 9)}~${hash.toString(16).padStart(8, '0')}`;
 }
 
+/** A time in a named zone, like "America/New_York", as an instant. Null if the zone is unknown. */
+function inZone([year, month, day, hour, minute], zone) {
+  try {
+    const guess = Date.UTC(year, month - 1, day, hour, minute);
+    const shown = new Date(guess).toLocaleString('en-US', { timeZone: zone, hourCycle: 'h23' });
+    const [mo, d, y, h, mi] = shown.match(/\d+/g).map(Number);
+    return new Date(guess - (Date.UTC(y, mo - 1, d, h, mi) - guess));
+  } catch {
+    return null; // Outlook uses names like "Central Standard Time". Read those as local time.
+  }
+}
+
+const PROPERTY = /^([A-Z-]+)((?:;(?:"[^"]*"|[^":])*)?):(.*)$/;
+const DATE_TIME = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z)?)?/;
+
+/** The date and time of a DTSTART line, moved into this device's time zone. */
+function readStart(options, value) {
+  const match = value.match(DATE_TIME);
+  if (!match) return {};
+  const [, year, month, day, hour, minute, isUTC] = match;
+  // Some feeds add a time to all-day events, so go by what the line says it is.
+  const isAllDay = !hour || /;VALUE=DATE(;|$)/.test(options);
+  if (isAllDay) return { date: `${year}-${month}-${day}`, time: '' };
+
+  const zone = isUTC ? 'UTC' : options.match(/;TZID="?([^";]+)/)?.[1];
+  const instant = zone && inZone([year, month, day, hour, minute], zone);
+  if (!instant) return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}` };
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    date: toISODate(instant),
+    time: `${pad(instant.getHours())}:${pad(instant.getMinutes())}`,
+  };
+}
+
 /** Events from a calendar file. Repeating events are counted, not expanded. */
 export function parseICS(text) {
-  const L = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/),
-    out = [];
-  let e = null,
-    sub = 0,
-    repeat = 0;
-  for (const l of L) {
-    if (l === 'BEGIN:VEVENT') {
-      e = {};
-      sub = 0;
-      continue;
-    }
-    if (!e) continue;
-    if (l.startsWith('BEGIN:')) {
-      sub++;
-      continue;
-    }
-    if (l === 'END:VEVENT') {
-      if (e.rr) repeat++;
-      else if (e.date && e.title) out.push(e);
-      e = null;
-      continue;
-    }
-    if (l.startsWith('END:')) {
-      sub--;
-      continue;
-    }
-    if (sub) continue;
-    const k = l.match(/^([A-Z-]+)(?:;(?:"[^"]*"|[^":])*)?:(.*)$/);
-    if (!k) continue;
-    const v = k[2];
-    if (k[1] === 'SUMMARY')
-      e.title = v
-        .replace(/\\n/gi, ' ')
-        .replace(/\\([,;\\])/g, '$1')
-        .trim();
-    else if (k[1] === 'UID') e.uid = shortUid(v);
-    else if (k[1] === 'RRULE') e.rr = 1;
-    else if (k[1] === 'DTSTART') {
-      const m = v.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z)?)?/);
-      if (!m) continue;
-      if (m[6]) {
-        const d = new Date(Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]));
-        e.date = toISODate(d);
-        e.time =
-          String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      } else {
-        e.date = m[1] + '-' + m[2] + '-' + m[3];
-        e.time = m[4] ? m[4] + ':' + m[5] : '';
-      }
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\s*\r?\n/);
+  const events = [];
+  let repeat = 0;
+  let event = null; // The one being read.
+  let depth = 0; // Above 0 inside something nested in the event, such as its alarm.
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      event = { isRepeat: false, isSkipped: false };
+      depth = 0;
+    } else if (!event) continue;
+    else if (line === 'END:VEVENT') {
+      const { isRepeat, isSkipped, ...found } = event;
+      if (isRepeat) repeat++;
+      else if (!isSkipped && found.date && found.title) events.push(found);
+      event = null;
+    } else if (line.startsWith('BEGIN:')) depth++;
+    else if (line.startsWith('END:')) depth--;
+    else if (!depth) {
+      const [, name, options, value] = line.match(PROPERTY) || [];
+      if (name === 'SUMMARY') event.title = unescapeText(value);
+      else if (name === 'UID') event.uid = shortUid(value);
+      else if (name === 'URL') event.url = value;
+      else if (name === 'DTSTART') Object.assign(event, readStart(options, value));
+      else if (name === 'RRULE') event.isRepeat = true;
+      // One changed date of a repeating event, which is being skipped anyway.
+      else if (name === 'RECURRENCE-ID') event.isSkipped = true;
+      else if (name === 'STATUS' && value === 'CANCELLED') event.isSkipped = true;
     }
   }
-  return { events: out, repeat };
+  return { events, repeat };
 }

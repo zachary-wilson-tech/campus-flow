@@ -1,7 +1,7 @@
 // The Plan tab: suggests study sessions, and adds the ones the person approves.
 import { daysFromToday, formatDate } from './lib/dates.js';
 import { planStudy } from './lib/study-plan.js';
-import { $, escapeHtml, newId } from './lib/text.js';
+import { $, escapeHtml, newId, TEST } from './lib/text.js';
 import { byDueDate, classColor, findClass, state } from './state.js';
 import { undoable } from './actions.js';
 
@@ -32,7 +32,7 @@ export function drawPlan() {
   const today = daysFromToday(0);
   const chosen = $('stfor').value;
   const coming = state.planner.tasks.filter((t) => !t.done && t.date > today).sort(byDueDate);
-  const isTest = (t) => /\b(exam|midterm|final|test|quiz)\b/i.test(t.title);
+  const isTest = (t) => TEST.test(t.title) || /\bquiz(zes)?\s?\d*\b/i.test(t.title);
   const group = (label, tasks) => {
     if (!tasks.length) return '';
     const options = tasks.map((t) => {

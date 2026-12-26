@@ -3,7 +3,8 @@ import { EMAIL_READY } from './config.js';
 import { $ } from './lib/text.js';
 import { clearLocal, state } from './state.js';
 import { connect, disconnect, flush, pullNow, supabase } from './cloud.js';
-import { drawReview } from './import-export.js';
+import { drawCalendarReview } from './import-calendar.js';
+import { drawSyllabusReview } from './import-syllabus.js';
 import { clearPlan } from './plan.js';
 import { draw } from './views.js';
 
@@ -81,7 +82,8 @@ function forgetUser() {
   $('acct').textContent = 'Sign in';
   $('syltext').value = '';
   $('toast').hidden = true;
-  drawReview();
+  drawSyllabusReview();
+  drawCalendarReview();
   draw();
 }
 

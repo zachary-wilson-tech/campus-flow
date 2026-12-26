@@ -9,7 +9,7 @@ A semester planner for college students. Drop in a syllabus and it finds the due
 ## What it does
 
 - **Reads a syllabus.** PDF, Word or text. It finds due dates, weekly work and grading weights or points. Nothing is saved until you have checked it.
-- **Imports calendars.** Reads `.ics` files from Canvas, Google or Outlook. Importing again moves dates that changed without making copies.
+- **Imports calendars.** Reads `.ics` files from Canvas, Google or Outlook. It leaves out Canvas's class meetings, sorts the rest by class, and moves dates that changed when you import again, without making copies.
 - **Works out grades.** Shows the score you need on what's left to finish with the grade you want.
 - **Tracks a monthly budget,** with limits by type.
 - **Suggests study days,** spread out before a test and away from your busiest days.
@@ -23,13 +23,20 @@ Plain JavaScript modules, HTML and CSS. There is no framework and no build step.
 
 | Part | Where |
 | --- | --- |
-| Finding dates and weights in a syllabus, using rules rather than AI | `src/lib/syllabus.js` |
+| Finding dates and weights in a syllabus, using rules rather than AI | `src/lib/syllabus.js` and `src/lib/syllabus/` |
 | Reading PDF and Word files in the browser | `src/lib/documents.js` |
 | Reading and writing calendar files | `src/lib/calendar.js` |
+| Sorting Canvas events into classes, without copies | `src/lib/calendar-import.js` |
 | Grade math | `src/lib/grades.js` |
 | Sync between devices | `src/lib/sync-engine.js` |
 | Offline copy | `sw.js` |
 | Database table and security rules | `db/setup.sql` |
+
+Everything in `src/lib` works without the rest of the app, and nearly all of it runs without a page, so it can be tested on its own. The files directly in `src` draw the page and handle clicks.
+
+### Calendar import
+
+Canvas's calendar feed isn't really a list of due dates. In one real feed, 48 of 85 events were class meetings, and work due at 11:59 PM was marked all-day. Three of the five classes were merged sections, whose codes don't say which class they are. So the app leaves out the meetings, fills in the time, and works out each class where it can. It asks about the rest once, then recognizes them the next time.
 
 ### Sync
 
@@ -52,26 +59,29 @@ Serve the folder with any static server, then open the address it prints:
 npx serve
 ```
 
-Run the tests with Node 22 or later. There is nothing to install:
+Run the tests with Node 22 or later. There is nothing to install, and GitHub runs them on every change:
 
 ```
 npm test
 ```
 
+They cover the syllabus reader, calendar import, grade math, study plans, undo, backups and sync, including three simulated devices sharing a connection that keeps dropping.
+
 To use your own Supabase project, run `db/setup.sql` in its SQL editor, put your project's address and publishable key in `src/config.js`, and change the Supabase address in `_headers`.
 
 ## Known limits
 
-- The syllabus reader works from rules, so unusual layouts can be missed or misread. That is why it always asks you to check. It was tuned on four real syllabi from math, chemistry and statistics classes; the layouts are copied, with made-up content, in `tests/syllabus.test.js`.
+- The syllabus reader works from rules, so unusual layouts can be missed or misread. That is why it always asks you to check. I tuned it on four real syllabi from math, chemistry and statistics classes. `tests/syllabus.test.js` copies their layouts with made-up content.
 - Scanned PDFs have no text to read. Paste the schedule instead.
 - Repeating events in calendar files are skipped.
+- Canvas doesn't name merged class sections in its calendar, so the app has to ask which class those are the first time. It also writes work due at 11:59 PM as all-day. The app fills in 11:59 PM, except for tests, which are often given in class.
+- If work is deleted in Canvas, it stays in the planner until you delete it.
 - Very long PDFs can freeze the page for a while.
 - Needs a recent browser (Safari 17.5 or later, or a 2024 or newer Chrome, Edge or Firefox).
 - There is no password reset yet.
-- The font comes from Google Fonts.
 
 ## How it was built
 
-I designed and directed this project and built it with AI-assisted development, using Claude. Libraries: [Supabase](https://supabase.com) for accounts and storage, [PDF.js](https://mozilla.github.io/pdf.js/) and [Mammoth](https://github.com/mwilliamson/mammoth.js) for reading files. Hosted on Netlify.
+I designed and directed this project and built it with AI-assisted development, using Claude. Libraries: [Supabase](https://supabase.com) for accounts and storage, [PDF.js](https://mozilla.github.io/pdf.js/) and [Mammoth](https://github.com/mwilliamson/mammoth.js) for reading files. The font is [Albert Sans](https://github.com/usted/Albert-Sans). Hosted on Netlify.
 
 Zachary Wilson, computer science student at Mississippi State University. [LinkedIn](https://www.linkedin.com/in/zachary-wilson-tech/)

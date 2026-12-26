@@ -4,7 +4,7 @@ import { $ } from './lib/text.js';
 import { applyRecords, toRecords } from './lib/records.js';
 import { createSyncEngine, RecordRejectedError, RefusedError } from './lib/sync-engine.js';
 import { blankPlanner, saveLocal, state } from './state.js';
-import { draw } from './views.js';
+import { draw, isTypingGrades } from './views.js';
 
 export const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -53,8 +53,7 @@ export function connect(user) {
     readLocal: () => (state.planner.sample ? {} : toRecords(state.planner)),
     applyLocal(records) {
       applyRecords(state.planner, records);
-      const typing = document.activeElement;
-      draw({ keepGrades: typing?.tagName === 'INPUT' && $('classes').contains(typing) });
+      draw({ keepGrades: isTypingGrades() });
     },
     getShadow: () => state.shadow,
     setShadow(records) {

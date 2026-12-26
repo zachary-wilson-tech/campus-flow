@@ -1,6 +1,15 @@
 {
   "name": "campus-flow",
+  "description": "A semester planner that reads your syllabus",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "npx serve",
+    "test": "node --test",
+    "format": "npx prettier@3 --write .",
+    "check-format": "npx prettier@3 --check ."
+  }
 }
