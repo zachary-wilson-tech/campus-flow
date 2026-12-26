@@ -2,7 +2,7 @@
 
 A semester planner for college students. Drop in a syllabus and it finds the due dates and grading weights, you check them, and your classes, grades and budget end up in one place.
 
-**[Try it live](https://stunning-muffin-b30ee3.netlify.app)**. Choose "See a sample" to look around without an account.
+**[Try it live](https://campus-flow-planner.netlify.app)**. Choose "See a sample" to look around without an account.
 
 ![This week view](docs/week.png)
 
