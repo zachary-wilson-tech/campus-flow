@@ -112,3 +112,17 @@ No class on March 15-19 for spring break.`);
   assert.deepEqual(r.daysOff, [{ from: '2027-03-15', to: '2027-03-19' }]);
   assert.deepEqual([r.repeats[0].title, r.repeats[0].day], ['Reading quiz', 1]);
 });
+
+test('a note in brackets does not hide a weight, and a total row is still skipped', () => {
+  const r = read(`Homework (6 total, lowest dropped) | 25%
+Labs | 15%
+Midterm exams (2) | 30%
+Final Exam | 30%
+Total | 100%`);
+  assert.deepEqual(r.parts, [
+    'Homework (6 total, lowest dropped) 25',
+    'Labs 15',
+    'Midterm exams 30',
+    'Final Exam 30',
+  ]);
+});
