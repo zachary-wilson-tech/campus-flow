@@ -1,0 +1,4 @@
+# There is no build step: Netlify serves the folder as it is. Headers are in _headers.
+[build]
+  publish = "."
+  command = ""
