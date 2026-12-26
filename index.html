@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Campus Flow planner</title>
+    <meta
+      name="description"
+      content="Drop in your syllabus and get your due dates, grades and budget in one place."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <meta name="theme-color" content="#234B43" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <header class="band">
+      <div class="in">
+        <div class="row between">
+          <h1>Campus Flow</h1>
+          <div class="row">
+            <button id="acct">Sign in</button><button id="add">Add due date</button>
+          </div>
+        </div>
+        <nav aria-label="Sections">
+          <a href="#week">This week</a><a href="#month">Month</a><a href="#plan">Plan</a
+          ><a href="#grades">Grades</a><a href="#budget">Budget</a><a href="#data">Import</a>
+        </nav>
+      </div>
+    </header>
+    <div id="sample" class="band" role="region" aria-label="Sample notice" hidden>
+      <div class="in row between">
+        <span>You're looking at sample classes and dates.</span
+        ><button id="fresh">Clear and start mine</button>
+      </div>
+    </div>
+    <main>
+      <section id="v-week" class="band">
+        <div class="in">
+          <div id="start">
+            <h2>Drop in your syllabus</h2>
+            <p>
+              Campus Flow finds the due dates and grading weights, you check them, and your semester
+              is set up.
+            </p>
+            <label class="pickfile"
+              >Choose a syllabus<input id="startfile" type="file" accept=".pdf,.docx,.txt,.md"
+            /></label>
+            <p style="font-size: 15px">
+              PDF, Word or text. It's read in your browser and isn't uploaded.
+            </p>
+            <div class="row" style="gap: 4px 14px">
+              <a href="#data">Paste text or import a calendar</a
+              ><button id="byhand">Add a class by hand</button
+              ><button id="demo">See a sample</button>
+            </div>
+          </div>
+        </div>
+        <div class="in" id="full">
+          <h2 id="headline"></h2>
+          <div id="days"></div>
+          <div class="two">
+            <div>
+              <div class="row between">
+                <h3>Everything due</h3>
+                <label class="soft">Class<select id="filter"></select></label>
+              </div>
+              <input
+                id="q"
+                type="search"
+                aria-label="Search due dates"
+                placeholder="Search due dates"
+                style="margin-top: 10px"
+              />
+              <div id="tasks"></div>
+            </div>
+            <div>
+              <a id="cash" href="#budget" hidden></a>
+              <h3>What you need on what's left</h3>
+              <p class="soft">To hit the target you set for each class.</p>
+              <div id="needs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="v-month" class="band">
+        <div class="in">
+          <div class="row between">
+            <h2 id="mname"></h2>
+            <div class="row">
+              <button data-m="-1">Previous</button><button data-m="0">Today</button
+              ><button data-m="1">Next</button>
+            </div>
+          </div>
+          <div id="cal"></div>
+          <div id="picked"></div>
+        </div>
+      </section>
+      <section id="v-plan" class="band">
+        <div class="in planner">
+          <div>
+            <h2>Plan study time</h2>
+            <p class="soft">
+              Spreads short sessions over the days before a test, and avoids your busiest ones.
+            </p>
+            <form id="study">
+              <label>Study for<select id="stfor"></select></label>
+              <label
+                >How many sessions<select id="stcount">
+                  <option>1</option>
+                  <option>2</option>
+                  <option selected>3</option>
+                  <option>4</option>
+                  <option>5</option>
+                  <option>6</option>
+                </select></label
+              >
+              <button class="go">Suggest days</button>
+            </form>
+            <p id="stnone" class="empty">Add a due date after today to plan for it.</p>
+            <p id="stmsg" role="status" class="soft"></p>
+          </div>
+          <div id="suggest" hidden></div>
+        </div>
+      </section>
+      <section id="v-grades" class="band">
+        <div class="in">
+          <h2>What do I need on the final?</h2>
+          <p class="soft">
+            Copy the weights or points from your syllabus. Leave the score blank for anything not
+            graded yet.
+          </p>
+          <div id="classes"></div>
+          <form id="newclass" class="row" style="margin-top: 20px">
+            <label style="flex: 1 1 240px"
+              >New class<input
+                id="cname"
+                maxlength="100"
+                required
+                placeholder="Data Structures" /></label
+            ><button class="go">Add class</button>
+          </form>
+        </div>
+      </section>
+      <section id="v-budget" class="band">
+        <div class="in two">
+          <div>
+            <h2>Left to spend this month</h2>
+            <p class="fig" id="left"></p>
+            <p id="daily" class="soft"></p>
+            <form id="spend">
+              <label
+                >What<input id="swhat" maxlength="100" required placeholder="Groceries" /></label
+              ><label
+                >Amount<input
+                  id="samt"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputmode="decimal"
+                  required /></label
+              ><label
+                >Type<select id="scat">
+                  <option>Food</option>
+                  <option>Gas</option>
+                  <option>Bills</option>
+                  <option>School</option>
+                  <option>Fun</option>
+                  <option>Other</option>
+                </select></label
+              ><button class="go">Add</button>
+            </form>
+            <div id="spent"></div>
+          </div>
+          <div>
+            <label
+              >Money you can spend each month<input
+                id="income"
+                type="number"
+                min="0"
+                step="1"
+                inputmode="decimal"
+            /></label>
+            <h3 style="margin: 24px 0 2px">Limits by type</h3>
+            <p class="soft" style="margin-bottom: 12px">
+              Set a monthly limit for any of these, or leave it blank.
+            </p>
+            <div id="cats"></div>
+            <p id="limsum" class="soft"></p>
+          </div>
+        </div>
+      </section>
+      <section id="v-data" class="band">
+        <div class="in" id="syl">
+          <h2>Import a syllabus</h2>
+          <p style="margin-top: 8px">
+            Pulls out due dates and grading weights. You check everything before it's added.
+          </p>
+          <div class="two" id="sylgrid">
+            <div>
+              <label
+                >Syllabus file (PDF, Word or text)<input
+                  id="sylfile"
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md"
+              /></label>
+              <p class="soft" style="margin-top: 8px">
+                The file is read in your browser and isn't uploaded.
+              </p>
+            </div>
+            <div>
+              <label for="syltext">Or paste the schedule and grading sections</label
+              ><textarea id="syltext" placeholder="Exam 1: February 11&#10;Homework 30%"></textarea
+              ><button id="sylgo" class="go">Find dates</button>
+            </div>
+          </div>
+          <p id="sylmsg" role="status" style="margin-top: 12px"></p>
+          <div id="review" hidden></div>
+        </div>
+        <div class="in two">
+          <div>
+            <h2>Import a calendar</h2>
+            <p style="margin-top: 8px">
+              Bring in due dates from Canvas, Google Calendar or Outlook as an .ics file.
+            </p>
+            <ol>
+              <li>In Canvas, open Calendar, then Calendar Feed.</li>
+              <li>Open the link it gives you. An .ics file downloads.</li>
+              <li>Choose that file here.</li>
+            </ol>
+            <label>Calendar file<input id="ics" type="file" accept=".ics,text/calendar" /></label>
+            <p id="icsmsg" role="status" style="margin-top: 12px"></p>
+            <p class="soft">
+              Importing again updates dates that moved and won't create copies. Past and repeating
+              events are skipped.
+            </p>
+          </div>
+          <div>
+            <h2>Get reminders</h2>
+            <p style="margin: 8px 0 12px">
+              Save your due dates as a calendar file, then open it on your phone to add them to its
+              calendar. Each one asks for a reminder the day before. Google Calendar ignores that
+              and uses your own notification settings.
+            </p>
+            <button id="export" class="go">Save calendar file</button>
+            <p id="exmsg" role="status" style="margin-top: 10px"></p>
+            <p class="soft">This is a copy, so save a new file when dates change.</p>
+            <h2 style="margin-top: 36px">Sync and back up</h2>
+            <p id="sync" role="status" style="margin-top: 8px"></p>
+            <p class="soft" style="margin-top: 8px">
+              You can also copy a backup and paste it in later.
+            </p>
+            <textarea
+              id="backup"
+              aria-label="Backup text"
+              placeholder="Paste a backup here to restore it"
+            ></textarea>
+            <div class="row">
+              <button id="copy" class="go">Copy my backup</button
+              ><button id="restore">Restore pasted backup</button
+              ><button id="wipe" class="plain">Erase everything</button>
+            </div>
+            <p id="bmsg" role="status" style="margin-top: 10px"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog id="dlg">
+      <form id="tform">
+        <h2 id="dtitle">Add due date</h2>
+        <label>What's due<input id="ttitle" maxlength="200" required /></label
+        ><label>Class<select id="tclass"></select></label>
+        <div class="row">
+          <label style="flex: 1"
+            >Date<input id="tdate" type="date" min="2000-01-01" max="2100-12-31" required /></label
+          ><label style="flex: 1">Time (optional)<input id="ttime" type="time" /></label>
+        </div>
+        <div id="trepeat" class="row">
+          <label style="flex: 1"
+            >Repeats<select id="tevery">
+              <option value="0">Never</option>
+              <option value="1">Every week</option>
+              <option value="2">Every 2 weeks</option>
+            </select></label
+          ><label id="tuntilbox" style="flex: 1" hidden
+            >Until<input id="tuntil" type="date" min="2000-01-01" max="2100-12-31"
+          /></label>
+        </div>
+        <label id="tlater" class="check" hidden
+          ><input id="tlaterbox" type="checkbox" /> Change the name, class and time of later ones
+          too</label
+        >
+        <div class="row between">
+          <div class="row">
+            <button type="button" id="tdel" class="plain">Delete</button
+            ><button type="button" id="tdellater" class="plain" hidden>
+              Delete this and later
+            </button>
+          </div>
+          <div class="row">
+            <button type="button" id="tcancel">Cancel</button><button class="go">Save</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="adlg">
+      <form id="aform">
+        <h2 id="atitle">Sign in</h2>
+        <p id="ainfo" class="soft">Your planner will match on your phone and laptop.</p>
+        <label id="alem"
+          >Email<input id="aemail" type="email" autocomplete="email" required /></label
+        ><label id="alpw"
+          >Password<input
+            id="apass"
+            type="password"
+            autocomplete="current-password"
+            minlength="8"
+            required
+        /></label>
+        <p id="amsg" role="status"></p>
+        <button id="ago" class="go">Sign in</button>
+        <div class="row between">
+          <button type="button" id="aswap" class="plain">Create an account</button
+          ><button type="button" id="aforgot" class="plain">Forgot password</button
+          ><button type="button" id="aclose" class="plain">Close</button>
+        </div>
+      </form>
+      <div id="ain" hidden>
+        <h2>Your account</h2>
+        <p id="awho" style="margin: 10px 0"></p>
+        <p id="aout" role="status" class="soft" style="margin-bottom: 14px"></p>
+        <div class="row">
+          <button id="asignout" class="go">Sign out</button><button id="aclose2">Close</button>
+        </div>
+        <button id="adel" class="plain" style="margin-top: 18px; padding-left: 0">
+          Delete my account and data
+        </button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden><span></span><button id="undo">Undo</button></div>
+    <script src="vendor/supabase.js"></script>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
