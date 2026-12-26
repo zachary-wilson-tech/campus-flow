@@ -1,7 +1,9 @@
 // Everything that draws the page from the planner data. Nothing here changes the data.
 // Anything a user typed goes through escapeHtml before it reaches innerHTML.
 import { $, escapeHtml, formatMoney, plural, safeColor } from './lib/text.js';
+import { isSpending, planSpending, total } from './lib/budget.js';
 import {
+  addDays,
   daysFromToday,
   formatDate,
   formatTime,
@@ -219,50 +221,94 @@ function drawPickedDay() {
     ${tasks.map(renderTask).join('') || '<p class="empty">Nothing due.</p>'}`;
 }
 
-const renderSpending = (item) => `
-  <div class="task">
-    <span class="t">
-      ${escapeHtml(item.what)}
-      <small>${escapeHtml(item.cat)}, ${formatDate(item.date, { month: 'short', day: 'numeric' })}</small>
-    </span>
-    <b>${formatMoney(item.amt)}</b>
-    <button class="plain" data-dels="${escapeHtml(item.id)}" aria-label="Remove ${escapeHtml(item.what)}">✕</button>
-  </div>`;
+function renderEntry(entry) {
+  const { id, what, cat, date, kind } = entry;
+  const type = { in: 'Money in', fix: 'Correction' }[kind] || cat;
+  const isPlus = kind && entry.amt > 0;
+  return `
+    <div class="task">
+      <span class="t">
+        ${escapeHtml(what)}
+        <small>${escapeHtml(type)}, ${formatDate(date, { month: 'short', day: 'numeric' })}</small>
+      </span>
+      <b class="${isPlus ? 'plus' : ''}">${isPlus ? '+' : ''}${formatMoney(entry.amt)}</b>
+      <button class="plain" data-dels="${escapeHtml(id)}" aria-label="Remove ${escapeHtml(what)}">✕</button>
+    </div>`;
+}
 
-const sum = (numbers) => round2(numbers.reduce((total, n) => total + n, 0));
+/** What to say about the days until payday. */
+function describePlan({ balance, aside, canSpend, next, days, perDay, leftToday, perDayAfter }) {
+  const end = next
+    ? `payday, ${formatDate(next, { weekday: 'long', month: 'short', day: 'numeric' })}`
+    : 'the end of the month';
+  const kept = aside ? ` ${formatMoney(aside)} is set aside.` : '';
+  if (balance <= 0) return `Nothing left until ${end}.`;
+  if (canSpend <= 0) return `Nothing to spend until ${end}.${kept}`;
+  if (days === 1) return `${formatMoney(canSpend)} left to spend before ${end}.${kept}`;
+  // Once today's share is gone, what matters is what's left for the other days.
+  return leftToday < 0
+    ? `About ${formatMoney(perDayAfter)} a day from tomorrow until ${end}.${kept}`
+    : `About ${formatMoney(perDay)} a day for ${days} days, until ${end}.${kept}`;
+}
+
+function describeToday({ isPayday, spentToday, leftToday }) {
+  const notes = [];
+  if (isPayday) notes.push("It's payday. Add what you got as money in.");
+  if (spentToday) {
+    const rest =
+      leftToday < 0
+        ? `${formatMoney(-leftToday)} more than today's share`
+        : `so ${formatMoney(leftToday)} is left for today`;
+    notes.push(`You've spent ${formatMoney(spentToday)} today, ${rest}.`);
+  }
+  return notes.join(' ');
+}
 
 export function drawBudget() {
-  const { income, spend, limits = {} } = state.planner;
-  const thisMonth = daysFromToday(0).slice(0, 7);
-  const spent = spend.filter((s) => s.date.startsWith(thisMonth)).reverse(); // Newest first.
-  const left = round2(income - sum(spent.map((s) => s.amt)));
-  const now = new Date();
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-  const perDay = `About ${formatMoney(left / daysLeft)} a day`;
-  const isOver = left < 0;
+  const { spend: entries, limits = {}, payday } = state.planner;
+  const today = daysFromToday(0);
+  // Until they've said what they have, there's no balance to show.
+  const isStarted = entries.some((e) => !isSpending(e));
+  const plan = planSpending(entries, payday, today);
+  const isOver = isStarted && plan.balance < 0;
 
-  $('left').textContent = formatMoney(left);
+  $('left').textContent = isStarted ? formatMoney(plan.balance) : '?';
   $('left').classList.toggle('over', isOver);
-  if (left > 0) $('daily').textContent = `${perDay} for the ${plural(daysLeft, 'day')} left.`;
-  else if (income) $('daily').textContent = "You've spent this month's money.";
-  else $('daily').textContent = 'Set your monthly amount to start.';
-
-  $('cash').hidden = !income;
+  $('daily').textContent = isStarted
+    ? describePlan(plan)
+    : 'Enter how much money you have now, and this will show what you can spend a day until payday.';
+  $('today').textContent = isStarted ? describeToday(plan) : '';
+  $('cash').hidden = !isStarted;
   $('cash').innerHTML = `
-    Left to spend this month
-    <strong class="${isOver ? 'over' : ''}">${formatMoney(left)}</strong>
-    <span class="soft">${left > 0 ? perDay : "You've spent this month's money"}</span>`;
+    Money you have
+    <strong class="${isOver ? 'over' : ''}">${formatMoney(plan.balance)}</strong>
+    <span class="soft">${describePlan(plan)}</span>`;
 
-  if (document.activeElement !== $('income')) $('income').value = income || '';
+  // It's the first thing to fill in, and then it's rarely needed, so it moves out of the way.
+  const place = $(isStarted ? 'fixlater' : 'fixfirst');
+  if ($('fix').parentNode !== place) place.append($('fix'));
+  $('fixl').textContent = isStarted
+    ? "Doesn't match your bank? Enter what you really have"
+    : 'How much money do you have now?';
+  const show = (id, value) => {
+    if (document.activeElement !== $(id)) $(id).value = value;
+  };
+  show('pdate', plan.next || payday?.date || '');
+  show('pevery', payday?.every || 'twoweeks');
+  show('paside', payday?.aside || '');
+
+  // This month and last month, newest first.
+  const lastMonth = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+  const recent = entries
+    .filter((e) => e.date.slice(0, 7) >= lastMonth)
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date));
   $('spent').innerHTML =
-    spent.map(renderSpending).join('') || '<p class="empty">No spending logged this month.</p>';
-
-  drawLimits(spent, limits);
-  const totalLimits = sum(CATEGORIES.map((c) => +limits[c] || 0));
-  $('limsum').textContent =
-    income && totalLimits > income
-      ? `Your limits add up to ${formatMoney(totalLimits)}, which is more than the ${formatMoney(income)} you have.`
-      : '';
+    recent.map(renderEntry).join('') || '<p class="empty">Nothing here yet this month.</p>';
+  drawLimits(
+    entries.filter((e) => isSpending(e) && e.date.startsWith(today.slice(0, 7))),
+    limits,
+  );
 }
 
 const renderLimit = (category) => `
@@ -281,7 +327,7 @@ function drawLimits(spent, limits) {
   if (!$('cats').firstElementChild) $('cats').innerHTML = CATEGORIES.map(renderLimit).join('');
   for (const row of $('cats').children) {
     const category = row.dataset.cat;
-    const used = sum(spent.filter((s) => s.cat === category).map((s) => s.amt));
+    const used = total(spent.filter((s) => s.cat === category).map((s) => s.amt));
     const limit = +limits[category] || 0;
     const isOver = limit > 0 && used > limit;
     const amount = row.querySelector('.amt');

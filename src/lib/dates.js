@@ -13,6 +13,11 @@ export function daysFromToday(n) {
   return toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 }
 
+export function addDays(iso, days) {
+  const d = parseDate(iso);
+  return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+}
+
 export const formatDate = (iso, options) => parseDate(iso).toLocaleDateString('en-US', options);
 
 /** "23:59" becomes "11:59 PM". */

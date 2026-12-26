@@ -3,6 +3,8 @@
 import { parseDate, toISODate } from './dates.js';
 import { isColor } from './text.js';
 
+const KINDS = ['in', 'fix'];
+const PAYDAYS = ['week', 'twoweeks', 'month', 'once'];
 const MAX = { title: 200, name: 100, uid: 200 };
 
 class BadBackup extends Error {}
@@ -74,6 +76,15 @@ const cleanTask = (t) => ({
   ...(t.uid && { uid: text(t.uid, MAX.uid) }),
 });
 
+const cleanPayday = (p) => {
+  if (p == null) return null;
+  return {
+    date: p.date ? date(p.date) : '',
+    every: PAYDAYS.includes(p.every) ? p.every : 'once',
+    aside: Math.max(0, number(p.aside ?? 0)),
+  };
+};
+
 /** Returns a clean planner, or null if the text isn't a usable Campus Flow backup. */
 export function readBackup(json, categories) {
   try {
@@ -84,7 +95,6 @@ export function readBackup(json, categories) {
       sample: d.sample === true,
       classes: list(d.classes, cleanClass),
       tasks: list(d.tasks, cleanTask),
-      income: number(d.income ?? 0),
       limits: Object.fromEntries(
         categories.filter((c) => +d.limits?.[c] > 0).map((c) => [c, number(+d.limits[c])]),
       ),
@@ -94,7 +104,9 @@ export function readBackup(json, categories) {
         amt: number(s.amt),
         cat: categories.includes(s.cat) ? s.cat : 'Other',
         date: date(s.date),
+        ...(KINDS.includes(s.kind) && { kind: s.kind }),
       })),
+      payday: cleanPayday(d.payday),
     };
   } catch (error) {
     if (error instanceof BadBackup || error instanceof SyntaxError) return null;

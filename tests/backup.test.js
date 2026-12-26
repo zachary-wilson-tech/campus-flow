@@ -30,9 +30,12 @@ const planner = () => ({
     },
     { id: 't2', title: 'Lab', cid: '', date: '2027-01-21', time: '', done: false, series: 's1' },
   ],
-  income: 600,
   limits: { Food: 200 },
-  spend: [{ id: 's1', what: 'Gas', amt: 20.5, cat: 'Gas', date: '2027-01-02' }],
+  spend: [
+    { id: 's1', what: 'Gas', amt: 20.5, cat: 'Gas', date: '2027-01-02' },
+    { id: 's2', what: 'Paycheck', amt: 210, cat: 'Other', date: '2027-01-01', kind: 'in' },
+  ],
+  payday: { date: '2027-01-15', every: 'twoweeks', aside: 60 },
 });
 const read = (d) => readBackup(JSON.stringify(d), CATEGORIES);
 const changed = (change) => {
@@ -48,7 +51,7 @@ test('a real backup comes back exactly the same', () => {
 test('backups with bad values are turned away', () => {
   const bad = {
     'color with css in it': (d) => (d.classes[0].color = 'red;background:url(https://evil.test)'),
-    'income as text': (d) => (d.income = 'abc'),
+    'money set aside as text': (d) => (d.payday = { date: '', every: 'once', aside: 'abc' }),
     'time as text': (d) => (d.tasks[0].time = 'noonish'),
     'date that does not exist': (d) => (d.tasks[0].date = '2027-02-31'),
     'spending on a bad date': (d) => (d.spend[0].date = '<b>'),

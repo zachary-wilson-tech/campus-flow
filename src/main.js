@@ -1,6 +1,7 @@
 // Starts the app and connects the buttons and forms to the planner.
 import { $, newId } from './lib/text.js';
 import { daysFromToday } from './lib/dates.js';
+import { correctionTo, isSpending } from './lib/budget.js';
 import { setGradingMode } from './lib/grades.js';
 import { repeatDates } from './lib/repeat.js';
 import {
@@ -193,10 +194,28 @@ $('newclass').onsubmit = (e) => {
   $('cname').value = '';
   commit();
 };
-$('income').oninput = (e) => {
-  state.planner.income = +e.target.value || 0;
+function setPayday(change) {
+  const payday = { date: '', every: 'twoweeks', aside: 0, ...state.planner.payday, ...change };
+  state.planner.payday = payday.date || payday.aside ? payday : null;
   save();
   drawBudget();
+}
+$('pdate').onchange = (e) => setPayday({ date: e.target.value, every: $('pevery').value });
+$('pevery').onchange = (e) => setPayday({ every: e.target.value });
+$('paside').oninput = (e) => setPayday({ aside: Math.max(0, Number(e.target.value)) });
+
+const addEntry = (entry) =>
+  state.planner.spend.push({ id: newId(), date: daysFromToday(0), cat: 'Other', ...entry });
+
+$('fix').onsubmit = (e) => {
+  e.preventDefault();
+  const isFirst = state.planner.spend.every(isSpending);
+  const amt = correctionTo(state.planner.spend, Number($('fixamt').value));
+  $('fixamt').value = '';
+  if (!amt && !isFirst) return; // It already matches.
+  undoable('Balance updated.', () =>
+    addEntry({ what: isFirst ? 'Starting money' : 'Balance update', amt, kind: 'fix' }),
+  );
 };
 $('cats').addEventListener('input', ({ target }) => {
   const limits = {
@@ -210,18 +229,20 @@ $('cats').addEventListener('input', ({ target }) => {
   save();
   drawBudget();
 });
+const isMoneyIn = () => new FormData($('spend')).get('kind') === 'in';
+$('spend').onchange = () => {
+  $('scatl').hidden = isMoneyIn();
+  $('swhat').placeholder = isMoneyIn() ? 'Paycheck' : 'Groceries';
+};
 $('spend').onsubmit = (e) => {
   e.preventDefault();
-  const amount = Number($('samt').value);
-  if (!(amount > 0)) return;
-  state.planner.spend.push({
-    id: newId(),
-    what: $('swhat').value.trim() || 'Spending',
-    amt: amount,
-    cat: $('scat').value,
-    date: daysFromToday(0),
-  });
+  const amt = Number($('samt').value);
+  if (!(amt > 0)) return;
+  const what = $('swhat').value.trim();
+  if (isMoneyIn()) addEntry({ what: what || 'Money in', amt, kind: 'in' });
+  else addEntry({ what: what || 'Spending', amt, cat: $('scat').value });
   $('swhat').value = $('samt').value = '';
+  $('swhat').focus();
   commit();
 };
 // Redraws were held back while someone typed in Grades, so catch up when they leave.
