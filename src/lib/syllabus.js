@@ -2,12 +2,15 @@ import { parseDate, toISODate } from './dates.js';
 
 // Words that mean a line is about graded work.
 const WORK =
-  /\b(exams?|midterms?|finals?|quiz(zes)?|tests?|due|projects?|home ?works?|hws?|assignments?|papers?|essays?|labs?|presentations?|reports?|problem sets?|psets?|drafts?|proposals?|portfolios?|discussion (?:posts?|boards?|forums?)|case stud(y|ies)|check-?offs?|(?:book|article|peer|film|literature) reviews?|reviews? (?:by|due)|speech(es)?|performances?|recitals?|practicals?|practicum|research credits?|submit|closes|deadline)\b/i;
+  /\b(exams?|midterms?|finals?|quiz(zes)?|tests?|due|projects?|home ?works?|hws?|assignments?|papers?|essays?|labs?|presentations?|reports?|problem sets?|psets?|drafts?|proposals?|portfolios?|discussion (?:posts?|boards?|forums?)|case stud(y|ies)|check-?offs?|(?:book|article|peer|film|literature) reviews?|reviews? (?:by|due)|speech(es)?|performances?|recitals?|practicals?|practicum|research credits?|submit|closes|deadline|(?:hw|quiz|exam|test|lab)\d[\w.]*)\b/i;
 // Words that mean it probably isn't, even if a work word is there too.
 const NOT_WORK =
-  /\b(no (?:\w+ )?class(?:es)?|no (?:labs?|quiz(?:zes)?|homework|hw|exams?|assignments?|readings?)|optional|unit test\w*|(?:exam|test|midterm|quiz)s?(?: #?\d+)? (?:answer\w*|return\w*|results)|review (?:sessions?|day|class)|(?:review|study) for|(?:exam )?study day|nothing due|(?:exam|test|midterm|final|quiz)s?(?: #?\d+)? review|syllabus review|project help|(?:intro\w*|overview|begins?|starts?) (?:to|of) (?:the )?course|discussions? begins?|grades?\b.{0,30}\bposted|exams? begin\w*|tutoring|schedule changes?|graduation|cancel\w*|exam prep|break|holidays?|labor day|mlk|martin luther|thanksgiving|classes (begin|start|end)|first day|last day|withdraw|drop|office hours|updated|revised|phone)\b/i;
+  /\b(no (?:\w+ )?class(?:es)?|no (?:labs?|quiz(?:zes)?|homework|hw|exams?|assignments?|readings?)|optional|unit test\w*|(?:exam|test|midterm|quiz)s?(?: #?\d+)? (?:answer\w*|return\w*|results)|review (?:sessions?|day|class)|(?:review|study) for|(?:exam )?study day|nothing due|(?:exam|test|midterm|final|quiz)s?(?: #?\d+)? review|syllabus review|project help|(?:intro\w*|overview|begins?|starts?) (?:to|of) (?:the )?course|discussions? begins?|grades?\b.{0,30}\bposted|exams? begin\w*|tutoring|schedule changes?|graduation|cancel\w*|exam prep|break|holidays?|labor day|mlk|martin luther|thanksgiving|classes (begin|start|end)|first day|last day|withdraw|drop|office hours|q ?& ?a|(?:exam|test)s? \d+ in[- ]class review|exam (?:schedule )?link|updated|revised|phone)\b/i;
 // The start of a cell that says what class is about, not what's due.
-const LABEL = /^\W*(topics?|(?:assigned |required )?readings?|lecture|in[- ]class|discuss)\b\s*:?/i;
+const LABEL =
+  /^\W*(?:(?:topics?|(?:assigned |required )?readings?|lecture|in[- ]class|discuss)\b\s*:?|ch\.? ?\d+\s*\/)/i;
+// Class meeting days in parentheses, such as "(TTH 11:00 am)". Those aren't when it's due.
+const MEETS = /\(\s*(?:mwf|mw|wf|tth|tr|m|t|w|th|r|f)\b[^)]*\)/gi;
 
 /** "Quizzes" is a fine heading, but each week's item is one quiz. */
 const oneOf = (title) =>
@@ -43,9 +46,9 @@ export function parseSyllabus(text, today) {
     WEEKDAY +
       '(?:\\b' +
       MONTH +
-      '\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*%)(?:,?\\s+(20\\d\\d)\\b)?|\\b(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?|-)' +
+      '\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*%|:\\d)(?:,?\\s+(20\\d\\d)\\b)?|\\b(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?|-)' +
       MONTH +
-      '(?!\\s*\\d{1,2}(?!\\d))(?:,?\\s+(20\\d\\d)\\b)?|(?<![\\d\\/.])(\\d{1,2})\\/(\\d{1,2})(?:\\/(20\\d\\d|\\d\\d))?(?![\\d\\/])(?!\\s*(?:%|credit|page|hour|point|letter|cup|of\\b))|(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(20\\d\\d|\\d\\d)(?![\\d-])|\\b(20\\d\\d)-(\\d\\d)-(\\d\\d)\\b)',
+      '(?!\\s*\\d{1,2}(?![\\d:]))(?:,?\\s+(20\\d\\d)\\b)?|(?<![\\d\\/.])(\\d{1,2})\\/(\\d{1,2})(?:\\/(20\\d\\d|\\d\\d))?(?![\\d\\/])(?!\\s*(?:%|credit|page|hour|point|letter|cup|of\\b))|(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(20\\d\\d|\\d\\d)(?![\\d-])|\\b(20\\d\\d)-(\\d\\d)-(\\d\\d)\\b)',
     'gi',
   );
   const TIME =
@@ -108,6 +111,7 @@ export function parseSyllabus(text, today) {
   // "8-11 AM" and "3-6pm" give the start time.
   const timeIn = (s) => {
     const t = s.match(TIME);
+    if (!t && /\bmidnight\b/i.test(s)) return '23:59';
     if (!t || +t[1] > 12 || t[1] === '0') return '';
     let ap = (t[3] || t[5]).toLowerCase();
     if (!t[3] && t[4] && ap === 'p' && +t[1] % 12 > +t[4] % 12) ap = 'a';
@@ -116,6 +120,8 @@ export function parseSyllabus(text, today) {
   const trim = (s) => s.replace(/^[\s,;:.)\-–—•*|]+|[\s,;:(\-–—•*|@]+$/g, '');
   const cleanTitle = (s) => {
     s = s
+      .replace(MEETS, ' ')
+      .replace(/^\W*o\s+(?=[A-Z(])/, '') // Word's hollow bullet arrives as a letter.
       .replace(/^(.*[a-z0-9)].*?)\s+(?:(?:is|are|will be)\s+)?due\b.*$/i, (a, b) =>
         /[a-z]{2}/i.test(b) ? b : a,
       )
@@ -135,6 +141,7 @@ export function parseSyllabus(text, today) {
         // "[Lectures 1-6]", "(at TBA)" and "opens 14:00" are details, not part of the name.
         .replace(/\[[^\]]*\]|\(\s*(?:at\s*)?tb[ad]\s*\)|,\s*(?:opens?|closes?)\b.*$/gi, ' ')
         .replace(/\(\d+\)\s*$/, '')
+        .replace(/:\s*(?:mon|tues|wednes|thurs|fri|satur|sun)day\s*$/i, '')
         .replace(/\s*\|\s*/g, ', ')
         .replace(/\s+/g, ' '),
     );
@@ -157,6 +164,8 @@ export function parseSyllabus(text, today) {
       if (thing && WORK.test(thing[1])) s = thing[1];
     }
     s = s.replace(/\.$/, '');
+    // "Final Exam: Our Final Exam" says it twice.
+    s = s.replace(/^([^:|]{4,40}):\s*(?:(?:the|our|your)\s+)?\1$/i, '$1');
     if (s.length > 80) s = s.slice(0, 80).replace(/\s+\S*$/, '');
     if ((s.match(/\)/g) || []).length < (s.match(/\(/g) || []).length && s.length < 90) s += ')';
     return s && s[0].toUpperCase() + s.slice(1);
@@ -200,17 +209,22 @@ export function parseSyllabus(text, today) {
       joined[joined.length - 1] = p + ' ' + l;
     else joined.push(l);
   }
-  const lines = joined.flatMap((l) =>
-    l.includes('|')
-      ? [l]
-      : l
-          .replace(
-            /(\b(?:ch|no|dr|prof|sec|vs|pp?|mr|mrs|ms|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun|[ap]\.m|st))\.\s/gi,
-            '$1.\uE000',
-          )
-          .split(/(?<=[.!?])\s+(?=[A-Z])/)
-          .map((s) => s.replace(/\uE000/g, ' ')),
-  );
+  // Side-by-side paragraphs look like a table row. Real cells are short.
+  const isProse = (l) => l.split('|').some((c) => c.length > 200 && /[.!?] [A-Z]/.test(c));
+  const lines = joined
+    .flatMap((l) => (l.includes('|') && isProse(l) ? l.split('|').map((c) => c.trim()) : [l]))
+    .filter(Boolean)
+    .flatMap((l) =>
+      l.includes('|')
+        ? [l]
+        : l
+            .replace(
+              /(\b(?:ch|no|dr|prof|sec|vs|pp?|mr|mrs|ms|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|mon|tues?|wed|thurs?|fri|sat|sun|[ap]\.m|st))\.\s/gi,
+              '$1.\uE000',
+            )
+            .split(/(?<=[.!?])\s+(?=[A-Z])/)
+            .map((s) => s.replace(/\uE000/g, ' ')),
+    );
   const dates = [],
     weights = [],
     repeats = [],
@@ -218,15 +232,18 @@ export function parseSyllabus(text, today) {
     seen = {};
 
   // The first thing that looks like a course code, such as "CSE 2383".
-  const code =
-    [...text.matchAll(/\b([A-Z]{2,5})[ -]?(\d{3,4})[A-Z]?\b|\b([A-Z][a-z]{3,}) (\d{4})\b/g)]
-      .filter(
-        (m) =>
-          !/^(fall|spring|summer|winter|hall|room|since|rm|po|box|co|apt|suite|bldg|page|jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|copyright)/i.test(
-            m[0],
-          ),
-      )
-      .map((m) => m[0])[0] || '';
+  // Capitals count for more, because "Main 3320" is a building and a room.
+  const codes = [
+    ...text.matchAll(/\b([A-Z]{2,5})[ -]?(\d{3,4})[A-Z]?\b|\b([A-Z][a-z]{3,}) (\d{4})\b/g),
+  ]
+    .filter(
+      (m) =>
+        !/^(fall|spring|summer|winter|hall|room|since|rm|po|box|co|apt|suite|bldg|page|jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|copyright)/i.test(
+          m[0],
+        ),
+    )
+    .map((m) => m[0]);
+  const code = codes.find((c) => /^[A-Z]{2}/.test(c)) || codes[0] || '';
   const addDate = (t, d, time, on) => {
     if (!d || !/[a-z]{2}/i.test(t)) return;
     // The same thing often appears twice: once in a paragraph and again in the schedule.
@@ -272,7 +289,70 @@ export function parseSyllabus(text, today) {
     const title = cleanTitle(named || cell || '');
     if (title && title.length <= 80) addDate(title, below || rowDate, timeIn(l), true);
   };
+
+  // "HW 3 | 27-Jan | 29-Jan 8:00 PM": covered on the first date and due on the one with a time.
+  // Takes those out of the row and returns what's left.
+  const STARTS_WITH_DATE = new RegExp(`^\\W*${DATE.source}`, 'i');
+  const dateAtStart = (c) => {
+    const x = STARTS_WITH_DATE.test(c || '') && [...c.matchAll(DATE)][0];
+    return x ? readDateMatch(x) : '';
+  };
+  const readDueCells = (l) => {
+    const cells = l.split('|').map((c) => c.trim());
+    for (let i = 0; i < cells.length; i++) {
+      if (!/\b(?:hw|home ?work)\b|\bhw\d/i.test(cells[i]) || cells[i].length > 60) continue;
+      if (new RegExp(DATE.source, 'i').test(cells[i])) continue;
+      const first = dateAtStart(cells[i + 1]);
+      if (!first) continue;
+      const second = dateAtStart(cells[i + 2]);
+      const at = second && timeIn(cells[i + 2]) ? 2 : timeIn(cells[i + 1]) ? 1 : 0;
+      if (!at) continue;
+      addDate(cleanTitle(cells[i]), at === 2 ? second : first, timeIn(cells[i + at]), true);
+      cells.splice(i, at + 1);
+      i--;
+    }
+    return cells.join(' | ');
+  };
+
+  // "Week 13 | 7-Apr | 9-Apr" with "Exam 2 | HW 5" on the next line: the row was split in two.
+  const readSplitRow = (l, above = '') => {
+    const found = [...above.matchAll(DATE)].map(readDateMatch).filter(Boolean);
+    if (!found.length || !/^\W*(?:w(?:ee)?k?\W*\d+)?\W*$/i.test(above.replace(DATE, ' '))) return;
+    for (const c of l.split('|')) {
+      if (WORK.test(c) && !NOT_WORK.test(c) && !LABEL.test(c)) {
+        addDate(cleanTitle(c), found[0], timeIn(c), true);
+      }
+    }
+  };
+
+  let topic = ''; // The last "Reading Quizzes: ..." heading, for "These are due on Friday".
+  let dueTable = null; // Set inside a table with a "Due date" column.
   lines.forEach((l, i) => {
+    const hasDate = new RegExp(DATE.source, 'i').test(l);
+    topic = l.match(/^\W*([A-Z][^.:|!?]{3,50}):(?:\s|$)/)?.[1] || topic;
+    if (l.includes('|') && !hasDate) {
+      const heads = l.split('|').map((c) => c.trim());
+      dueTable =
+        heads.some((c) => /^due(?: dates?)?$/i.test(c)) && !/^(?:week|wk|date)\b/i.test(heads[0])
+          ? { work: (heads[0].match(/^(?!assignment)\w/i) && heads[0].match(WORK)?.[0]) || '' }
+          : null;
+    } else if (!l.includes('|')) dueTable = null;
+    if (hasDate && l.includes('|')) {
+      const rest = readDueCells(l);
+      if (
+        rest !==
+        l
+          .split('|')
+          .map((c) => c.trim())
+          .join(' | ')
+      ) {
+        l = rest;
+        if (!new RegExp(DATE.source, 'i').test(l)) {
+          readSplitRow(l, lines[i - 1]);
+          return;
+        }
+      }
+    }
     if (
       /\b(every|each|weekly)\b/i.test(l) &&
       WORK.test(l) &&
@@ -313,10 +393,6 @@ export function parseSyllabus(text, today) {
     }
     const lastDateAbove = lastDate;
     lastDate = g.at(-1).end || g.at(-1).ds.at(-1);
-    if (/\b(no (?:\w+ )?class|break|holiday|recess)/i.test(l)) {
-      for (const x of g) daysOff.push({ from: x.ds[0], to: x.end || x.ds.at(-1) });
-    }
-
     // Is the date a label at the start of the line, with the work after it?
     const lead = /^\W*(?:(?:week|wk|due(?: date)?|date)?\W*\d{0,2}\W*)$/i.test(l.slice(0, g[0].i));
     // "Week 2 | 9/1, 9/3 | Quiz 1 | 9/1": the class meets on the first dates, and the last is when
@@ -333,6 +409,18 @@ export function parseSyllabus(text, today) {
     }
     rowDate = lead ? g[0].end || g[0].ds.at(-1) : '';
     g.forEach((x, k) => {
+      const near = lead
+        ? l.slice(x.e, g[k + 1]?.i ?? l.length)
+        : g.length > 1
+          ? l.slice(k ? g[k - 1].e : 0, x.i)
+          : l;
+      // In "10/6 | Ch. 5 | No class", only part of that week is off.
+      const cell = lead ? near.split('|').find((c) => /\w/.test(c)) || '' : near;
+      if (/\b(no (?:\w+ )?class|break|holiday|recess)/i.test(cell)) {
+        daysOff.push({ from: x.ds[0], to: x.end || x.ds.at(-1) });
+      }
+    });
+    g.forEach((x, k) => {
       const next = g[k + 1]?.i ?? l.length,
         after = l.slice(x.e, next),
         before = l.slice(k ? g[k - 1].e : 0, x.i);
@@ -344,7 +432,11 @@ export function parseSyllabus(text, today) {
           seg = after;
       }
       const only = g.length === 1;
-      let time = timeIn(after.slice(0, 40)) || (only ? timeIn(l) : '');
+      const bare = (t) => t.replace(MEETS, ' ');
+      const time =
+        timeIn(bare(after).slice(0, 40)) ||
+        timeIn(after.slice(0, 40)) ||
+        (only ? timeIn(bare(l)) || timeIn(l) : '');
       if (lead && only && !l.includes('|') && !cleanTitle(seg)) {
         const p = lines[i - 1] || '',
           n = lines[i + 1] || '',
@@ -375,8 +467,14 @@ export function parseSyllabus(text, today) {
         const due = s.match(/^.*\b(?:assignments?|work|items?) due\s*:\s*(.*)$/i);
         if (due) s = due[1];
         if (/^\W*(n\/a|none|tb[ad])\b/i.test(s)) continue;
-        const on = WORK.test(s) && !NOT_WORK.test(s) && !(LABEL.test(s) && !/\bdue\b/i.test(s));
+        const on =
+          Boolean(dueTable) ||
+          (WORK.test(s) && !NOT_WORK.test(s) && !(LABEL.test(s) && !/\bdue\b/i.test(s)));
         let t = cleanTitle(s);
+        if (dueTable?.work && t && !WORK.test(t)) t = `${dueTable.work}: ${t}`;
+        // "These assignments are due Friday" is about whatever the paragraph is about.
+        if (/^(?:these|this|those|they|it|all)\b(?:\s\w+)?$/i.test(t) && topic)
+          t = cleanTitle(topic);
         const week = s.match(/\bweek \d+/i);
         if (week && /^(assignments?|home ?work|quiz|discussion)$/i.test(t)) {
           t = `${week[0]} ${t.toLowerCase()}`;
@@ -399,11 +497,13 @@ export function parseSyllabus(text, today) {
   const addWeight = (n, w, fromTable) => {
     n = cleanTitle(
       (fromTable ? n : n.replace(LIST_INTRO, ''))
+        .replace(/^\W*(?:these|those)\s+(?=[a-z])/i, '')
         .replace(/^\W*(?:of|toward) (?:your|the) (?:\w+ )?grade\b\W*/i, '')
         .replace(
           /\s+(?:will\s+)?(?:counts?|(?:is|are|be) worth|worth|makes? up|accounts?|is|are)(?:\s+(?:for|as|toward))?\W*$/i,
           '',
-        ),
+        )
+        .replace(/\s+(?:that|which)\W*$/i, ''),
     );
     n = n[0] ? n[0].toUpperCase() + n.slice(1) : '';
     if (
@@ -412,7 +512,8 @@ export function parseSyllabus(text, today) {
       /^(?:[A-DF][+-]?|each)$/i.test(n) ||
       /^(?:you|these|this|that|therefore|it|we|in total|as a result)\b/i.test(n) ||
       !(w > 0) ||
-      weights.some((z) => z.n.toLowerCase() === n.toLowerCase())
+      // The same name can be in a paragraph and again in the grading table.
+      weights.some((z) => z.n.toLowerCase() === n.toLowerCase() && line - z.line <= 6)
     )
       return;
     weights.push({ n, w, on: true, line, fromTable });
@@ -437,6 +538,11 @@ export function parseSyllabus(text, today) {
         continue;
       }
     }
+    // "25% x 3 = 75%" is 75%.
+    l = l.replace(
+      /\(?\s*\d+(?:\.\d+)?\s*%?\s*[x×*]\s*\d+(?:\.\d+)?\s*%?\s*=\s*(\d+(?:\.\d+)?\s*%)/i,
+      ' ($1',
+    );
     l = l.replace(/[;,]?\s*\beach\s+(?:worth\s+)?\d+(?:\.\d+)?\s*%/i, '');
     if (NOT_A_WEIGHT.test(l) || /\d\s*%?\s*(-|–|to)\s*\d+(\.\d+)?\s*%/.test(l)) continue;
     const each = l.match(/[@(,x]?\s*(\d+(?:\.\d+)?)\s*%\s*(?:each|apiece)\)?/i);
@@ -485,6 +591,13 @@ export function parseSyllabus(text, today) {
   else if (weights.filter((x) => x.fromTable).length > 1) {
     weights.splice(0, weights.length, ...weights.filter((x) => x.fromTable));
   }
+
+  const names = new Set();
+  const unique = weights.filter((x) => {
+    const name = x.n.toLowerCase();
+    return !names.has(name) && names.add(name);
+  });
+  weights.splice(0, weights.length, ...unique);
 
   // No percentages found, so look for points instead.
   let mode = 'percent';

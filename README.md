@@ -62,7 +62,7 @@ To use your own Supabase project, run `db/setup.sql` in its SQL editor, put your
 
 ## Known limits
 
-- The syllabus reader works from rules, so unusual layouts can be missed or misread. That is why it always asks you to check.
+- The syllabus reader works from rules, so unusual layouts can be missed or misread. That is why it always asks you to check. It was tuned on four real syllabi from math, chemistry and statistics classes; the layouts are copied, with made-up content, in `tests/syllabus.test.js`.
 - Scanned PDFs have no text to read. Paste the schedule instead.
 - Repeating events in calendar files are skipped.
 - Very long PDFs can freeze the page for a while.
