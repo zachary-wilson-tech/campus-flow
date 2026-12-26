@@ -84,7 +84,9 @@ function readPercents(lines) {
   lines.forEach((original, i) => {
     const row = readTableRow(original);
     if (row) {
-      if (!NOT_A_WEIGHT.test(row.name) && !hasDate(row.name)) {
+      // "Homework (6 total, lowest dropped)" is still homework, so skip the part in brackets.
+      const name = row.name.replace(/\([^()]*\)/g, ' ');
+      if (!NOT_A_WEIGHT.test(name) && !hasDate(row.name)) {
         add(i, row.name.slice(0, 60), row.percent, true);
       }
       return;

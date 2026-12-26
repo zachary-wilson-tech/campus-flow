@@ -37,3 +37,12 @@ test('a saved calendar reads back the same, with commas, long titles and accents
     tasks.map(({ title, date, time }) => ({ title, date, time })),
   );
 });
+
+test('an event with an impossible date or time is left out', () => {
+  const at = (start) =>
+    parseICS(event('a').replace('DTSTART;VALUE=DATE:20270120', `DTSTART${start}`)).events;
+  assert.equal(at(';VALUE=DATE:20271399').length, 0);
+  assert.equal(at(';VALUE=DATE:20270231').length, 0);
+  assert.equal(at(':20270120T996000').length, 0);
+  assert.equal(at(':20270120T235900').length, 1);
+});
