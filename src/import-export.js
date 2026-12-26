@@ -48,9 +48,7 @@ function updateReviewTotals() {
   if (s) {
     s.textContent =
       `Adds up to ${+t.toFixed(2)}${pt ? ' points' : '%'}.` +
-      (!pt && !addsUpTo100(t)
-        ? ' It should be 100%, so check these against your syllabus.'
-        : '');
+      (!pt && !addsUpTo100(t) ? ' It should be 100%, so check these against your syllabus.' : '');
     s.classList.toggle('late', !pt && !addsUpTo100(t));
   }
 }

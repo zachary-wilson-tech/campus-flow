@@ -21,7 +21,16 @@ const planner = () => ({
     },
   ],
   tasks: [
-    { id: 't1', title: 'Quiz', cid: 'c1', date: '2027-01-20', time: '23:59', done: true, uid: 'a@b', src: 'Quiz' },
+    {
+      id: 't1',
+      title: 'Quiz',
+      cid: 'c1',
+      date: '2027-01-20',
+      time: '23:59',
+      done: true,
+      uid: 'a@b',
+      src: 'Quiz',
+    },
     { id: 't2', title: 'Lab', cid: '', date: '2027-01-21', time: '', done: false, series: 's1' },
   ],
   income: 600,
@@ -73,7 +82,8 @@ test('long text is trimmed, and unknown fields and spending types are dropped', 
 
 test('only #rrggbb gets into a style', () => {
   assert.equal(safeColor('#A8B8A2'), '#A8B8A2');
-  for (const c of ['red', '#fff', '#A8B8A2;x:y', undefined, null]) assert.equal(safeColor(c), '#cfd3c9');
+  for (const c of ['red', '#fff', '#A8B8A2;x:y', undefined, null])
+    assert.equal(safeColor(c), '#cfd3c9');
 });
 
 const event = (uid) =>
